@@ -40,10 +40,6 @@ function applyMob(name) {
   character.setMob(next);
   mobName = name;
   card.setTheme(name);
-  if (card.isOpen) {
-    const pos = headScreenPos();
-    card.anchorTo(pos.x, pos.y);
-  }
   character.trigger('idle', {}, true);
 }
 

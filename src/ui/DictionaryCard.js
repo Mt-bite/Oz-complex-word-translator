@@ -1,6 +1,9 @@
 const MARGIN_PX = 10;
 const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
+const SCROLL_GAP_PX = 8;
+const SCROLL_WING_PAD_PX = 28;
+const SCROLL_ANCHOR_Y = 0.42;
 
 /**
  * Floating speech bubble (or ornate parchment scroll for Oz/raven) anchored near the pet's head.
@@ -174,13 +177,11 @@ export class DictionaryCard {
     let maxX;
 
     if (this.theme === 'scroll') {
-      const gap = 8;
-      const wingPad = 28;
-      placeRight = ozX - w - gap < wingPad;
-      rawX = placeRight ? ozX + gap : ozX - w - gap;
-      rawY = ozY - h * 0.42;
-      minX = placeRight ? MARGIN_PX : wingPad;
-      maxX = vw - w - (placeRight ? wingPad : MARGIN_PX);
+      placeRight = ozX - w - SCROLL_GAP_PX < SCROLL_WING_PAD_PX;
+      rawX = placeRight ? ozX + SCROLL_GAP_PX : ozX - w - SCROLL_GAP_PX;
+      rawY = ozY - h * SCROLL_ANCHOR_Y;
+      minX = placeRight ? MARGIN_PX : SCROLL_WING_PAD_PX;
+      maxX = vw - w - (placeRight ? SCROLL_WING_PAD_PX : MARGIN_PX);
     } else {
       placeRight = ozX - w - TAIL_OFFSET_X < MARGIN_PX;
       rawX = placeRight ? ozX + TAIL_OFFSET_X : ozX - w - TAIL_OFFSET_X;
