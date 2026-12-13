@@ -201,6 +201,125 @@
         left: 22px;
         transform: scaleX(-1);
       }
+      .oz-bubble__wing {
+        display: none;
+        position: absolute;
+        top: -7px;
+        bottom: -7px;
+        left: -24px;
+        width: 28px;
+        height: calc(100% + 14px);
+        pointer-events: none;
+      }
+      .oz-bubble__diamond {
+        display: none;
+        position: absolute;
+        left: 50%;
+        width: 10px;
+        height: 10px;
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+      .oz-bubble__diamond--top {
+        top: -5px;
+      }
+      .oz-bubble__diamond--bottom {
+        bottom: -5px;
+      }
+      .oz-bubble--scroll {
+        min-width: 240px;
+        max-width: 390px;
+        padding: 14px 32px 12px 26px;
+        border-radius: 4px;
+        background: linear-gradient(
+          90deg,
+          rgba(251, 244, 216, 0.97) 0%,
+          rgba(246, 236, 198, 0.96) 68%,
+          rgba(243, 229, 179, 0.88) 90%,
+          rgba(243, 229, 179, 0) 100%
+        );
+        box-shadow: none;
+        color: #2c241b;
+      }
+      .oz-bubble--scroll.oz-bubble--right {
+        padding: 14px 26px 12px 32px;
+        background: linear-gradient(
+          270deg,
+          rgba(251, 244, 216, 0.97) 0%,
+          rgba(246, 236, 198, 0.96) 68%,
+          rgba(243, 229, 179, 0.88) 90%,
+          rgba(243, 229, 179, 0) 100%
+        );
+      }
+      .oz-bubble--scroll.loading {
+        min-width: 130px;
+        padding: 10px 26px;
+      }
+      .oz-bubble--scroll::before,
+      .oz-bubble--scroll::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 1.5px;
+        pointer-events: none;
+        background: linear-gradient(90deg, #b89446 0%, #e5cb85 65%, transparent 100%);
+      }
+      .oz-bubble--scroll::before {
+        top: 0;
+      }
+      .oz-bubble--scroll::after {
+        bottom: 0;
+      }
+      .oz-bubble--scroll.oz-bubble--right::before,
+      .oz-bubble--scroll.oz-bubble--right::after {
+        background: linear-gradient(270deg, #b89446 0%, #e5cb85 65%, transparent 100%);
+      }
+      .oz-bubble--scroll .oz-bubble__tail {
+        display: none;
+      }
+      .oz-bubble--scroll .oz-bubble__wing,
+      .oz-bubble--scroll .oz-bubble__diamond {
+        display: block;
+      }
+      .oz-bubble--scroll.oz-bubble--right .oz-bubble__wing {
+        left: auto;
+        right: -24px;
+        transform: scaleX(-1);
+      }
+      .oz-bubble--scroll .oz-bubble__text {
+        font: italic 600 14.5px/1.48 Georgia, 'Times New Roman', serif;
+        text-align: center;
+      }
+      .oz-bubble--scroll .oz-bubble__extra {
+        border-top: 1px solid rgba(180, 142, 72, 0.35);
+        max-height: 220px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        text-align: left;
+      }
+      .oz-bubble--scroll .oz-bubble__pos {
+        color: #7c5c26;
+      }
+      .oz-bubble--scroll .oz-bubble__example {
+        color: #6b5840;
+      }
+      .oz-bubble--scroll .oz-bubble__more {
+        color: #8c6423;
+        font-family: Georgia, 'Times New Roman', serif;
+      }
+      .oz-bubble--scroll .oz-bubble__close {
+        top: 6px;
+        right: 22px;
+        color: #8d7448;
+      }
+      .oz-bubble--scroll.oz-bubble--right .oz-bubble__close {
+        right: auto;
+        left: 22px;
+      }
+      .oz-bubble--scroll.loading .oz-bubble__close {
+        display: none;
+      }
     </style>
   </head>
   <body>
