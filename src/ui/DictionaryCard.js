@@ -3,13 +3,14 @@ const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
 
 /**
- * Floating white comic speech bubble anchored near Oz's head.
+ * Floating speech bubble (or ornate parchment scroll for Oz/raven) anchored near the pet's head.
  * Shows "reading..." while fetching, then a concise primary definition without repeating the word
  * or pronunciation helpers, with an in-card "More »" toggle for additional senses.
  */
 export class DictionaryCard {
   constructor({ parent = document.body, onClose = null } = {}) {
     this.onClose = onClose;
+    this.theme = 'bubble';
     this.isOpen = false;
     this.isHovered = false;
     this.expanded = false;
@@ -71,6 +72,12 @@ export class DictionaryCard {
 
   contains(node) {
     return this.el.contains(node);
+  }
+
+  /** Switches card theme: ornate parchment scroll for raven (Oz), comic bubble otherwise. */
+  setTheme(mobName) {
+    this.theme = mobName === 'raven' ? 'scroll' : 'bubble';
+    this.el.classList.toggle('oz-bubble--scroll', this.theme === 'scroll');
   }
 
   showLoading() {
@@ -152,7 +159,7 @@ export class DictionaryCard {
     this.extraEl.replaceChildren(frag);
   }
 
-  /** Anchors the bubble above-left (or above-right near the left edge) of Oz's head in CSS pixels. */
+  /** Anchors the bubble above-left/right (or beside Oz in scroll mode) in CSS pixels. */
   anchorTo(ozX, ozY) {
     if (!this.isOpen) return;
     const w = this.el.offsetWidth;
@@ -160,13 +167,30 @@ export class DictionaryCard {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    const placeRight = ozX - w - TAIL_OFFSET_X < MARGIN_PX;
+    let placeRight;
+    let rawX;
+    let rawY;
+    let minX;
+    let maxX;
+
+    if (this.theme === 'scroll') {
+      const gap = 8;
+      const wingPad = 28;
+      placeRight = ozX - w - gap < wingPad;
+      rawX = placeRight ? ozX + gap : ozX - w - gap;
+      rawY = ozY - h * 0.42;
+      minX = placeRight ? MARGIN_PX : wingPad;
+      maxX = vw - w - (placeRight ? wingPad : MARGIN_PX);
+    } else {
+      placeRight = ozX - w - TAIL_OFFSET_X < MARGIN_PX;
+      rawX = placeRight ? ozX + TAIL_OFFSET_X : ozX - w - TAIL_OFFSET_X;
+      rawY = ozY - h - TAIL_OFFSET_Y;
+      minX = MARGIN_PX;
+      maxX = vw - w - MARGIN_PX;
+    }
+
     this.el.classList.toggle('oz-bubble--right', placeRight);
-
-    const rawX = placeRight ? ozX + TAIL_OFFSET_X : ozX - w - TAIL_OFFSET_X;
-    const rawY = ozY - h - TAIL_OFFSET_Y;
-
-    const x = Math.max(MARGIN_PX, Math.min(rawX, vw - w - MARGIN_PX));
+    const x = Math.max(minX, Math.min(rawX, maxX));
     const y = Math.max(MARGIN_PX, Math.min(rawY, vh - h - MARGIN_PX));
     this.el.style.left = `${Math.round(x)}px`;
     this.el.style.top = `${Math.round(y)}px`;

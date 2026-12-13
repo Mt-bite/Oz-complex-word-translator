@@ -26,6 +26,7 @@ const card = new DictionaryCard({
     character.restLift = 0;
   },
 });
+card.setTheme(mobName);
 const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu, card });
 
 /** Swap the pet's body in place; the character keeps its position, mood and state. */
@@ -38,6 +39,11 @@ function applyMob(name) {
   stage.scene.add(next.root);
   character.setMob(next);
   mobName = name;
+  card.setTheme(name);
+  if (card.isOpen) {
+    const pos = headScreenPos();
+    card.anchorTo(pos.x, pos.y);
+  }
   character.trigger('idle', {}, true);
 }
 
