@@ -57,12 +57,13 @@ export class DictionaryCard {
         <svg class="oz-scroll__badge-svg" viewBox="0 0 118 26" preserveAspectRatio="none">
           <defs>
             <linearGradient id="ozBadgeFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#6c54a3"/>
-              <stop offset="50%" stop-color="#58428c"/>
-              <stop offset="100%" stop-color="#483475"/>
+              <stop offset="0%" stop-color="#765cb2" stop-opacity="0.9"/>
+              <stop offset="50%" stop-color="#5a4291" stop-opacity="0.88"/>
+              <stop offset="100%" stop-color="#453073" stop-opacity="0.92"/>
             </linearGradient>
           </defs>
           <polygon points="12,1 106,1 117,13 106,25 12,25 1,13" fill="url(#ozBadgeFill)" stroke="#8b6b35" stroke-width="1.5"/>
+          <polygon points="13,3 105,3 113,12 5,12" fill="rgba(255,255,255,0.18)"/>
           <polygon points="13,2.8 105,2.8 114.6,13 105,23.2 13,23.2 3.4,13" fill="none" stroke="#e5ca8c" stroke-width="1.4"/>
           <polygon points="15,13 18.5,9.5 22,13 18.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
           <polygon points="96,13 99.5,9.5 103,13 99.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>

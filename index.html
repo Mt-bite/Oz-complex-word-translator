@@ -215,8 +215,8 @@
         border-radius: 0;
         background: transparent;
         box-shadow: none;
-        color: #3c2754;
-        filter: drop-shadow(0 6px 16px rgba(24, 15, 42, 0.28));
+        color: #2b1942;
+        filter: drop-shadow(0 8px 22px rgba(26, 14, 48, 0.34));
       }
       .oz-bubble--scroll.loading {
         min-width: 185px;
@@ -236,12 +236,19 @@
         inset: 0;
         z-index: 0;
         overflow: hidden;
-        background: linear-gradient(180deg, #faf4e1 0%, #f5ebd0 65%, #f0e3c2 100%);
+        background: linear-gradient(
+          165deg,
+          rgba(255, 251, 239, 0.78) 0%,
+          rgba(248, 239, 214, 0.68) 55%,
+          rgba(238, 225, 190, 0.64) 100%
+        );
+        -webkit-backdrop-filter: blur(16px) saturate(1.5);
+        backdrop-filter: blur(16px) saturate(1.5);
         box-shadow:
-          inset 0 0 0 4px #c7a667,
-          inset 0 0 0 5px #8e6e39,
-          inset 0 0 0 7px #f7efd9,
-          inset 0 0 0 8px rgba(178, 146, 86, 0.45);
+          inset 0 0 0 4px rgba(206, 174, 108, 0.72),
+          inset 0 0 0 5px rgba(138, 106, 53, 0.55),
+          inset 0 0 0 7px rgba(255, 252, 242, 0.72),
+          inset 0 0 0 8px rgba(255, 255, 255, 0.45);
         -webkit-mask-image:
           radial-gradient(circle 11px at 0 0, transparent 10.5px, #000 11px),
           radial-gradient(circle 11px at 100% 0, transparent 10.5px, #000 11px),
@@ -255,13 +262,26 @@
           radial-gradient(circle 11px at 100% 100%, transparent 10.5px, #000 11px);
         mask-composite: intersect;
       }
+      .oz-scroll__bg::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(
+          150deg,
+          rgba(255, 255, 255, 0.62) 0%,
+          rgba(255, 255, 255, 0.16) 36%,
+          rgba(255, 255, 255, 0) 54%,
+          rgba(255, 248, 226, 0.16) 100%
+        );
+      }
       .oz-scroll__watermark {
         position: absolute;
         top: 0;
         right: 2px;
         height: 100%;
         width: 140px;
-        opacity: 0.26;
+        opacity: 0.2;
       }
       .oz-scroll__edges {
         position: absolute;
@@ -276,36 +296,37 @@
         left: 10px;
         right: 10px;
         height: 4px;
-        background: linear-gradient(180deg, #987742 0%, #e9cf94 48%, #b28d4b 100%);
-        box-shadow: 0 1px 0 #8a6a35;
+        background: linear-gradient(180deg, rgba(168, 134, 74, 0.85) 0%, rgba(255, 242, 204, 0.96) 48%, rgba(182, 146, 80, 0.88) 100%);
+        box-shadow: 0 1px 0 rgba(138, 106, 53, 0.65);
       }
       .oz-scroll__gold--bottom {
         bottom: 0;
         left: 10px;
         right: 10px;
         height: 4px;
-        background: linear-gradient(180deg, #b28d4b 0%, #e9cf94 52%, #987742 100%);
-        box-shadow: 0 -1px 0 #8a6a35;
+        background: linear-gradient(180deg, rgba(182, 146, 80, 0.88) 0%, rgba(255, 242, 204, 0.96) 52%, rgba(168, 134, 74, 0.85) 100%);
+        box-shadow: 0 -1px 0 rgba(138, 106, 53, 0.65);
       }
       .oz-scroll__gold--left {
         left: 0;
         top: 10px;
         bottom: 10px;
         width: 4px;
-        background: linear-gradient(90deg, #987742 0%, #e9cf94 48%, #b28d4b 100%);
-        box-shadow: 1px 0 0 #8a6a35;
+        background: linear-gradient(90deg, rgba(168, 134, 74, 0.85) 0%, rgba(255, 242, 204, 0.96) 48%, rgba(182, 146, 80, 0.88) 100%);
+        box-shadow: 1px 0 0 rgba(138, 106, 53, 0.65);
       }
       .oz-scroll__gold--right {
         right: 0;
         top: 10px;
         bottom: 10px;
         width: 4px;
-        background: linear-gradient(90deg, #b28d4b 0%, #e9cf94 52%, #987742 100%);
-        box-shadow: -1px 0 0 #8a6a35;
+        background: linear-gradient(90deg, rgba(182, 146, 80, 0.88) 0%, rgba(255, 242, 204, 0.96) 52%, rgba(168, 134, 74, 0.85) 100%);
+        box-shadow: -1px 0 0 rgba(138, 106, 53, 0.65);
       }
       .oz-scroll__purple {
         position: absolute;
-        background: #674e96;
+        background: rgba(126, 96, 190, 0.82);
+        box-shadow: 0 0 6px rgba(132, 98, 206, 0.35);
       }
       .oz-scroll__purple--top {
         top: -4px;
@@ -389,20 +410,22 @@
       }
       .oz-bubble--scroll .oz-bubble__text {
         font: italic 700 15px/1.45 Georgia, 'Times New Roman', serif;
-        color: #3c2754;
+        color: #2b1942;
         text-align: center;
+        text-shadow: 0 1px 6px rgba(255, 251, 238, 0.85);
       }
       .oz-bubble--scroll.loading .oz-bubble__text {
-        color: #5b4575;
+        color: #4f386d;
         font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__extra {
-        border-top: 1px solid rgba(168, 136, 78, 0.45);
+        border-top: 1px solid rgba(168, 136, 78, 0.38);
         max-height: 220px;
         overflow-y: auto;
         scrollbar-width: thin;
         text-align: left;
-        color: #3c2754;
+        color: #2b1942;
+        text-shadow: 0 1px 4px rgba(255, 251, 238, 0.7);
       }
       .oz-bubble--scroll .oz-bubble__pos {
         color: #5c438a;
