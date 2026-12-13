@@ -203,64 +203,53 @@
       }
       .oz-scroll__bg,
       .oz-scroll__edges,
-      .oz-scroll__corner,
-      .oz-scroll__badge {
+      .oz-scroll__horn,
+      .oz-scroll__feather,
+      .oz-scroll__badge,
+      .oz-scroll__motes {
         display: none;
         pointer-events: none;
       }
       .oz-bubble--scroll {
-        min-width: 260px;
-        max-width: 440px;
-        padding: 20px 36px 14px 36px;
+        min-width: 280px;
+        max-width: 460px;
+        padding: 22px 46px 16px 46px;
         border-radius: 0;
         background: transparent;
         box-shadow: none;
-        color: #2b1942;
-        filter: drop-shadow(0 8px 22px rgba(26, 14, 48, 0.34));
+        color: #382152;
+        filter: drop-shadow(0 6px 18px rgba(34, 18, 66, 0.24));
       }
       .oz-bubble--scroll.loading {
-        min-width: 185px;
-        padding: 18px 28px 14px 28px;
+        min-width: 210px;
+        padding: 18px 34px 14px 34px;
       }
       .oz-bubble--scroll .oz-bubble__tail {
         display: none;
       }
       .oz-bubble--scroll .oz-scroll__bg,
       .oz-bubble--scroll .oz-scroll__edges,
-      .oz-bubble--scroll .oz-scroll__corner,
-      .oz-bubble--scroll .oz-scroll__badge {
+      .oz-bubble--scroll .oz-scroll__horn,
+      .oz-bubble--scroll .oz-scroll__feather,
+      .oz-bubble--scroll .oz-scroll__badge,
+      .oz-bubble--scroll .oz-scroll__motes {
         display: block;
       }
       .oz-scroll__bg {
         position: absolute;
-        inset: 0;
+        inset: 3px -18px;
         z-index: 0;
         overflow: hidden;
         background: linear-gradient(
-          165deg,
-          rgba(255, 251, 239, 0.78) 0%,
-          rgba(248, 239, 214, 0.68) 55%,
-          rgba(238, 225, 190, 0.64) 100%
+          90deg,
+          rgba(255, 250, 234, 0) 0%,
+          rgba(255, 250, 234, 0.78) 10%,
+          rgba(250, 242, 218, 0.84) 50%,
+          rgba(246, 236, 206, 0.78) 90%,
+          rgba(246, 236, 206, 0) 100%
         );
-        -webkit-backdrop-filter: blur(16px) saturate(1.5);
-        backdrop-filter: blur(16px) saturate(1.5);
-        box-shadow:
-          inset 0 0 0 4px rgba(206, 174, 108, 0.72),
-          inset 0 0 0 5px rgba(138, 106, 53, 0.55),
-          inset 0 0 0 7px rgba(255, 252, 242, 0.72),
-          inset 0 0 0 8px rgba(255, 255, 255, 0.45);
-        -webkit-mask-image:
-          radial-gradient(circle 11px at 0 0, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 100% 0, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 0 100%, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 100% 100%, transparent 10.5px, #000 11px);
-        -webkit-mask-composite: source-in;
-        mask-image:
-          radial-gradient(circle 11px at 0 0, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 100% 0, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 0 100%, transparent 10.5px, #000 11px),
-          radial-gradient(circle 11px at 100% 100%, transparent 10.5px, #000 11px);
-        mask-composite: intersect;
+        -webkit-backdrop-filter: blur(14px) saturate(1.45);
+        backdrop-filter: blur(14px) saturate(1.45);
       }
       .oz-scroll__bg::before {
         content: '';
@@ -268,20 +257,22 @@
         inset: 0;
         pointer-events: none;
         background: linear-gradient(
-          150deg,
-          rgba(255, 255, 255, 0.62) 0%,
-          rgba(255, 255, 255, 0.16) 36%,
-          rgba(255, 255, 255, 0) 54%,
-          rgba(255, 248, 226, 0.16) 100%
+          155deg,
+          rgba(255, 255, 255, 0.52) 0%,
+          rgba(255, 255, 255, 0.12) 38%,
+          rgba(255, 255, 255, 0) 56%,
+          rgba(255, 248, 224, 0.14) 100%
         );
+        -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
       }
       .oz-scroll__watermark {
         position: absolute;
         top: 0;
-        right: 2px;
+        right: 18px;
         height: 100%;
-        width: 140px;
-        opacity: 0.2;
+        width: 150px;
+        opacity: 0.24;
       }
       .oz-scroll__edges {
         position: absolute;
@@ -290,101 +281,85 @@
       }
       .oz-scroll__gold {
         position: absolute;
+        left: 0;
+        right: 0;
+        height: 4px;
       }
       .oz-scroll__gold--top {
         top: 0;
-        left: 10px;
-        right: 10px;
-        height: 4px;
-        background: linear-gradient(180deg, rgba(168, 134, 74, 0.85) 0%, rgba(255, 242, 204, 0.96) 48%, rgba(182, 146, 80, 0.88) 100%);
-        box-shadow: 0 1px 0 rgba(138, 106, 53, 0.65);
+        background: linear-gradient(180deg, #9b7a42 0%, #f7e4b2 45%, #b99450 100%);
+        box-shadow: 0 1px 0 rgba(138, 106, 53, 0.6);
       }
       .oz-scroll__gold--bottom {
         bottom: 0;
-        left: 10px;
-        right: 10px;
-        height: 4px;
-        background: linear-gradient(180deg, rgba(182, 146, 80, 0.88) 0%, rgba(255, 242, 204, 0.96) 52%, rgba(168, 134, 74, 0.85) 100%);
-        box-shadow: 0 -1px 0 rgba(138, 106, 53, 0.65);
-      }
-      .oz-scroll__gold--left {
-        left: 0;
-        top: 10px;
-        bottom: 10px;
-        width: 4px;
-        background: linear-gradient(90deg, rgba(168, 134, 74, 0.85) 0%, rgba(255, 242, 204, 0.96) 48%, rgba(182, 146, 80, 0.88) 100%);
-        box-shadow: 1px 0 0 rgba(138, 106, 53, 0.65);
-      }
-      .oz-scroll__gold--right {
-        right: 0;
-        top: 10px;
-        bottom: 10px;
-        width: 4px;
-        background: linear-gradient(90deg, rgba(182, 146, 80, 0.88) 0%, rgba(255, 242, 204, 0.96) 52%, rgba(168, 134, 74, 0.85) 100%);
-        box-shadow: -1px 0 0 rgba(138, 106, 53, 0.65);
+        background: linear-gradient(180deg, #b99450 0%, #f7e4b2 55%, #9b7a42 100%);
+        box-shadow: 0 -1px 0 rgba(138, 106, 53, 0.6);
       }
       .oz-scroll__purple {
         position: absolute;
-        background: rgba(126, 96, 190, 0.82);
-        box-shadow: 0 0 6px rgba(132, 98, 206, 0.35);
+        left: 4px;
+        right: 4px;
+        height: 1.5px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(124, 92, 188, 0.85) 18%,
+          rgba(124, 92, 188, 0.9) 50%,
+          rgba(124, 92, 188, 0.85) 82%,
+          transparent 100%
+        );
       }
       .oz-scroll__purple--top {
         top: -4px;
-        left: 14px;
-        right: 14px;
-        height: 1.5px;
       }
       .oz-scroll__purple--bottom {
         bottom: -4px;
-        left: 14px;
-        right: 14px;
-        height: 1.5px;
       }
-      .oz-scroll__purple--left {
-        left: -4px;
-        top: 14px;
-        bottom: 14px;
-        width: 1.5px;
-      }
-      .oz-scroll__purple--right {
-        right: -4px;
-        top: 14px;
-        bottom: 14px;
-        width: 1.5px;
-      }
-      .oz-scroll__corner {
+      .oz-scroll__horn {
         position: absolute;
-        width: 24px;
-        height: 24px;
+        width: 58px;
+        height: 28px;
         z-index: 2;
       }
-      .oz-scroll__corner--tl {
-        top: -8px;
-        left: -8px;
+      .oz-scroll__horn--tl {
+        top: -15px;
+        left: -46px;
       }
-      .oz-scroll__corner--tr {
-        top: -8px;
-        right: -8px;
+      .oz-scroll__horn--tr {
+        top: -15px;
+        right: -46px;
         transform: scaleX(-1);
       }
-      .oz-scroll__corner--bl {
-        bottom: -8px;
-        left: -8px;
+      .oz-scroll__horn--bl {
+        bottom: -15px;
+        left: -46px;
         transform: scaleY(-1);
       }
-      .oz-scroll__corner--br {
-        bottom: -8px;
-        right: -8px;
+      .oz-scroll__horn--br {
+        bottom: -15px;
+        right: -46px;
         transform: scale(-1);
+      }
+      .oz-scroll__feather {
+        position: absolute;
+        right: -10px;
+        bottom: 0;
+        width: 34px;
+        height: 74px;
+        z-index: 3;
+      }
+      .oz-bubble--scroll.loading .oz-scroll__feather {
+        height: 56px;
+        width: 26px;
       }
       .oz-scroll__badge {
         position: absolute;
         top: -13px;
         left: 50%;
-        width: 118px;
+        width: 138px;
         height: 26px;
         transform: translateX(-50%);
-        z-index: 3;
+        z-index: 4;
       }
       .oz-scroll__badge-svg {
         position: absolute;
@@ -397,38 +372,62 @@
         display: block;
         width: 100%;
         text-align: center;
-        color: #f4e1b6;
+        color: #f6e4bc;
         font: 700 13.5px/26px 'Segoe UI', system-ui, sans-serif;
-        letter-spacing: 0.4px;
-        text-shadow: 0 1px 2px rgba(24, 14, 42, 0.55);
+        letter-spacing: 0.5px;
+        text-shadow: 0 1px 2px rgba(24, 14, 42, 0.6);
       }
+      .oz-scroll__motes {
+        position: absolute;
+        inset: -18px -36px;
+        z-index: 3;
+      }
+      .oz-scroll__mote {
+        position: absolute;
+        border-radius: 1px;
+        background: #a572ff;
+        box-shadow: 0 0 6px rgba(165, 114, 255, 0.75);
+      }
+      .oz-scroll__mote--1 { top: 4px; left: 26%; width: 4px; height: 4px; opacity: 0.75; }
+      .oz-scroll__mote--2 { top: 0; right: 20%; width: 5px; height: 5px; background: #c9a8ff; opacity: 0.8; }
+      .oz-scroll__mote--3 { top: 8px; right: 18%; width: 3px; height: 3px; opacity: 0.7; }
+      .oz-scroll__mote--4 { bottom: 2px; left: 8%; width: 5px; height: 5px; background: #c9a8ff; opacity: 0.75; }
+      .oz-scroll__mote--5 { bottom: 6px; right: 26%; width: 4px; height: 4px; opacity: 0.7; }
+      .oz-scroll__mote--6 { top: 2px; right: 2%; width: 4px; height: 4px; opacity: 0.65; }
+      .oz-scroll__sparkle {
+        position: absolute;
+        width: 9px;
+        height: 9px;
+      }
+      .oz-scroll__sparkle--1 { top: 18%; left: 6%; }
+      .oz-scroll__sparkle--2 { bottom: 16%; left: 22%; }
       .oz-bubble--scroll .oz-bubble__text,
       .oz-bubble--scroll .oz-bubble__extra,
       .oz-bubble--scroll .oz-bubble__footer {
         position: relative;
-        z-index: 2;
+        z-index: 3;
       }
       .oz-bubble--scroll .oz-bubble__text {
         font: italic 700 15px/1.45 Georgia, 'Times New Roman', serif;
-        color: #2b1942;
+        color: #382152;
         text-align: center;
-        text-shadow: 0 1px 6px rgba(255, 251, 238, 0.85);
+        text-shadow: 0 1px 6px rgba(255, 251, 238, 0.9);
       }
       .oz-bubble--scroll.loading .oz-bubble__text {
-        color: #4f386d;
+        color: #553b75;
         font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__extra {
-        border-top: 1px solid rgba(168, 136, 78, 0.38);
+        border-top: 1px solid rgba(178, 146, 86, 0.42);
         max-height: 220px;
         overflow-y: auto;
         scrollbar-width: thin;
         text-align: left;
-        color: #2b1942;
-        text-shadow: 0 1px 4px rgba(255, 251, 238, 0.7);
+        color: #382152;
+        text-shadow: 0 1px 4px rgba(255, 251, 238, 0.75);
       }
       .oz-bubble--scroll .oz-bubble__pos {
-        color: #5c438a;
+        color: #5c428c;
       }
       .oz-bubble--scroll .oz-bubble__example {
         color: #6b5682;
@@ -439,14 +438,14 @@
         font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__close {
-        top: 8px;
-        right: 11px;
-        z-index: 4;
+        top: 7px;
+        right: 20px;
+        z-index: 5;
         color: #7a6094;
       }
       .oz-bubble--scroll .oz-bubble__close:hover {
         background: rgba(95, 72, 145, 0.12);
-        color: #3c2754;
+        color: #382152;
       }
       .oz-bubble--scroll.loading .oz-bubble__close {
         display: none;

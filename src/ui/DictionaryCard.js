@@ -1,17 +1,23 @@
 const MARGIN_PX = 10;
 const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
-const SCROLL_GAP_PX = 14;
-const SCROLL_PAD_X = 14;
-const SCROLL_PAD_TOP = 20;
-const SCROLL_ANCHOR_Y = 0.45;
+const SCROLL_GAP_PX = 36;
+const SCROLL_PAD_X = 50;
+const SCROLL_PAD_TOP = 24;
+const SCROLL_PAD_BOTTOM = 24;
+const SCROLL_ANCHOR_Y = 0.48;
 
-const CORNER_SVG = (pos) => `
-  <svg class="oz-scroll__corner oz-scroll__corner--${pos}" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M19,8 A11,11 0 0 1 8,19 L8,22.2 A14.2,14.2 0 0 0 22.2,8 Z" fill="#dfc484" stroke="#8f6e38" stroke-width="1" stroke-linejoin="round"/>
-    <path d="M19,10.5 A8.5,8.5 0 0 1 10.5,19" fill="none" stroke="#f5e5ba" stroke-width="1"/>
-    <path d="M4.5,0.5 L6.3,4.2 L10,5.5 L6.3,6.8 L4.5,10.5 L2.7,6.8 L-0.5,5.5 L2.7,4.2 Z" transform="translate(1 0.5) scale(0.9)" fill="#e8cf94" stroke="#8c6b36" stroke-width="1" stroke-linejoin="round"/>
-    <circle cx="5.2" cy="5.5" r="1.1" fill="#fbf2d6"/>
+const HORN_SVG = (pos) => `
+  <svg class="oz-scroll__horn oz-scroll__horn--${pos}" viewBox="0 0 58 28" aria-hidden="true">
+    <defs>
+      <linearGradient id="ozHornTip_${pos}" x1="1" y1="0.5" x2="0" y2="0.5">
+        <stop offset="0%" stop-color="#e2c583"/>
+        <stop offset="55%" stop-color="#efe0bd"/>
+        <stop offset="100%" stop-color="#f7efe0" stop-opacity="0.15"/>
+      </linearGradient>
+    </defs>
+    <path d="M58,15.5 C47,15.5 39,13 33,2.5 L29,9 C21,9 11,10.5 3,6.5 C10,12 18,14 27,15.5 C20,17.5 11,21 2,25 C11,22 21,21.5 30,22 L33,27 C39,19.5 47,18.5 58,18.5 Z" fill="url(#ozHornTip_${pos})" stroke="#92713a" stroke-width="1.15" stroke-linejoin="round"/>
+    <path d="M31.5,12.5 L36.5,15.5 L31.5,18.5 L26.5,15.5 Z" fill="none" stroke="#92713a" stroke-width="1.1"/>
   </svg>
 `;
 
@@ -45,30 +51,44 @@ export class DictionaryCard {
       <div class="oz-scroll__edges" aria-hidden="true">
         <span class="oz-scroll__gold oz-scroll__gold--top"></span>
         <span class="oz-scroll__gold oz-scroll__gold--bottom"></span>
-        <span class="oz-scroll__gold oz-scroll__gold--left"></span>
-        <span class="oz-scroll__gold oz-scroll__gold--right"></span>
         <span class="oz-scroll__purple oz-scroll__purple--top"></span>
         <span class="oz-scroll__purple oz-scroll__purple--bottom"></span>
-        <span class="oz-scroll__purple oz-scroll__purple--left"></span>
-        <span class="oz-scroll__purple oz-scroll__purple--right"></span>
       </div>
-      ${CORNER_SVG('tl')}${CORNER_SVG('tr')}${CORNER_SVG('bl')}${CORNER_SVG('br')}
+      ${HORN_SVG('tl')}${HORN_SVG('tr')}${HORN_SVG('bl')}${HORN_SVG('br')}
+      <svg class="oz-scroll__feather" viewBox="0 0 34 74" aria-hidden="true">
+        <path d="M8,72 C14,60 15,47 11,35 C17,39 22,44 25,52 C28,60 22,68 17,64 C15,62 17,58 20,59" fill="#dfc484" fill-opacity="0.72" stroke="#8d6c37" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M11,36 C12,23 20,11 29,4 C27,15 23,25 18,34 C15,39 11,40 11,36 Z" fill="#ebd397" stroke="#8d6c37" stroke-width="1.2" stroke-linejoin="round"/>
+        <path d="M12,41 C13,34 18,31 19,35 C20,39 16,44 13,44 Z" fill="#825ad0" stroke="#53368d" stroke-width="1"/>
+        <circle cx="15.5" cy="36.5" r="1.3" fill="#e5d4ff"/>
+      </svg>
       <div class="oz-scroll__badge" aria-hidden="true">
-        <svg class="oz-scroll__badge-svg" viewBox="0 0 118 26" preserveAspectRatio="none">
+        <svg class="oz-scroll__badge-svg" viewBox="0 0 138 26" preserveAspectRatio="none">
           <defs>
             <linearGradient id="ozBadgeFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#765cb2" stop-opacity="0.9"/>
-              <stop offset="50%" stop-color="#5a4291" stop-opacity="0.88"/>
-              <stop offset="100%" stop-color="#453073" stop-opacity="0.92"/>
+              <stop offset="0%" stop-color="#765cb2" stop-opacity="0.92"/>
+              <stop offset="50%" stop-color="#5a4291" stop-opacity="0.9"/>
+              <stop offset="100%" stop-color="#453073" stop-opacity="0.94"/>
             </linearGradient>
           </defs>
-          <polygon points="12,1 106,1 117,13 106,25 12,25 1,13" fill="url(#ozBadgeFill)" stroke="#8b6b35" stroke-width="1.5"/>
-          <polygon points="13,3 105,3 113,12 5,12" fill="rgba(255,255,255,0.18)"/>
-          <polygon points="13,2.8 105,2.8 114.6,13 105,23.2 13,23.2 3.4,13" fill="none" stroke="#e5ca8c" stroke-width="1.4"/>
-          <polygon points="15,13 18.5,9.5 22,13 18.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
-          <polygon points="96,13 99.5,9.5 103,13 99.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
+          <polygon points="1,13 6,8 11,13 6,18" fill="#ebd397" stroke="#8b6b35" stroke-width="1.1"/>
+          <polygon points="127,13 132,8 137,13 132,18" fill="#ebd397" stroke="#8b6b35" stroke-width="1.1"/>
+          <polygon points="20,1 118,1 128,13 118,25 20,25 10,13" fill="url(#ozBadgeFill)" stroke="#8b6b35" stroke-width="1.5"/>
+          <polygon points="21,3 117,3 125,12 13,12" fill="rgba(255,255,255,0.18)"/>
+          <polygon points="21,2.8 117,2.8 125.6,13 117,23.2 21,23.2 12.4,13" fill="none" stroke="#e5ca8c" stroke-width="1.4"/>
+          <polygon points="22,13 26,9 30,13 26,17" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
+          <polygon points="108,13 112,9 116,13 112,17" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
         </svg>
         <span class="oz-scroll__badge-label">Oz</span>
+      </div>
+      <div class="oz-scroll__motes" aria-hidden="true">
+        <span class="oz-scroll__mote oz-scroll__mote--1"></span>
+        <span class="oz-scroll__mote oz-scroll__mote--2"></span>
+        <span class="oz-scroll__mote oz-scroll__mote--3"></span>
+        <span class="oz-scroll__mote oz-scroll__mote--4"></span>
+        <span class="oz-scroll__mote oz-scroll__mote--5"></span>
+        <span class="oz-scroll__mote oz-scroll__mote--6"></span>
+        <svg class="oz-scroll__sparkle oz-scroll__sparkle--1" viewBox="0 0 10 10"><path d="M5,0 L6.2,3.8 L10,5 L6.2,6.2 L5,10 L3.8,6.2 L0,5 L3.8,3.8 Z" fill="#f7e2a8" opacity="0.85"/></svg>
+        <svg class="oz-scroll__sparkle oz-scroll__sparkle--2" viewBox="0 0 10 10"><path d="M5,0 L6.2,3.8 L10,5 L6.2,6.2 L5,10 L3.8,6.2 L0,5 L3.8,3.8 Z" fill="#f7e2a8" opacity="0.85"/></svg>
       </div>
       <button type="button" class="oz-bubble__close" aria-label="Close">×</button>
       <p class="oz-bubble__text"></p>
@@ -219,7 +239,7 @@ export class DictionaryCard {
     }
 
     const minY = this.theme === 'scroll' ? SCROLL_PAD_TOP : MARGIN_PX;
-    const maxY = vh - h - (this.theme === 'scroll' ? SCROLL_PAD_X : MARGIN_PX);
+    const maxY = vh - h - (this.theme === 'scroll' ? SCROLL_PAD_BOTTOM : MARGIN_PX);
     this.el.classList.toggle('oz-bubble--right', placeRight);
     const x = Math.max(minX, Math.min(rawX, maxX));
     const y = Math.max(minY, Math.min(rawY, maxY));
