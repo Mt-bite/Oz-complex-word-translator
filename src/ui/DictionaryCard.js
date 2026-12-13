@@ -1,9 +1,19 @@
 const MARGIN_PX = 10;
 const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
-const SCROLL_GAP_PX = 8;
-const SCROLL_WING_PAD_PX = 28;
-const SCROLL_ANCHOR_Y = 0.42;
+const SCROLL_GAP_PX = 14;
+const SCROLL_PAD_X = 14;
+const SCROLL_PAD_TOP = 20;
+const SCROLL_ANCHOR_Y = 0.45;
+
+const CORNER_SVG = (pos) => `
+  <svg class="oz-scroll__corner oz-scroll__corner--${pos}" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M19,8 A11,11 0 0 1 8,19 L8,22.2 A14.2,14.2 0 0 0 22.2,8 Z" fill="#dfc484" stroke="#8f6e38" stroke-width="1" stroke-linejoin="round"/>
+    <path d="M19,10.5 A8.5,8.5 0 0 1 10.5,19" fill="none" stroke="#f5e5ba" stroke-width="1"/>
+    <path d="M4.5,0.5 L6.3,4.2 L10,5.5 L6.3,6.8 L4.5,10.5 L2.7,6.8 L-0.5,5.5 L2.7,4.2 Z" transform="translate(1 0.5) scale(0.9)" fill="#e8cf94" stroke="#8c6b36" stroke-width="1" stroke-linejoin="round"/>
+    <circle cx="5.2" cy="5.5" r="1.1" fill="#fbf2d6"/>
+  </svg>
+`;
 
 /**
  * Floating speech bubble (or ornate parchment scroll for Oz/raven) anchored near the pet's head.
@@ -22,26 +32,43 @@ export class DictionaryCard {
     this.el = document.createElement('div');
     this.el.className = 'oz-bubble';
     this.el.innerHTML = `
-      <div class="oz-bubble__wing" aria-hidden="true">
-        <svg class="oz-bubble__wing-cap oz-bubble__wing-cap--top" viewBox="0 0 28 20">
-          <path d="M28,6.75 C21,6.75 16,2 11,3 C7,3.8 6,8 10,9.5 C13,10.5 14.5,7.5 12,6.5" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M27,5.5 C21,5.5 16.5,2.5 12,3.5" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round"/>
-          <path d="M24.25,20 C24.25,13 20,9.5 13,11.5 C9,12.6 5.5,14.5 2.5,14.5 C6,15 10.5,14.5 15,15.5 C19.5,16.5 22.5,17.5 24.25,20 Z" fill="#f5e4aa" fill-opacity="0.35" stroke="#c9a861" stroke-width="1.2" stroke-linejoin="round"/>
-          <circle cx="24.25" cy="6.75" r="2" fill="#e5cb85" stroke="#a68136" stroke-width="0.9"/>
-        </svg>
-        <svg class="oz-bubble__wing-crest" viewBox="0 0 16 14">
-          <path d="M1,7 L8.5,3 L14.25,7 L8.5,11 Z" fill="#f5e4aa" stroke="#c9a861" stroke-width="1.1" stroke-linejoin="round"/>
-          <path d="M5,7 L8.5,5 L12,7 L8.5,9 Z" fill="#c9a861"/>
-        </svg>
-        <svg class="oz-bubble__wing-cap oz-bubble__wing-cap--bottom" viewBox="0 0 28 20">
-          <path d="M28,6.75 C21,6.75 16,2 11,3 C7,3.8 6,8 10,9.5 C13,10.5 14.5,7.5 12,6.5" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M27,5.5 C21,5.5 16.5,2.5 12,3.5" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round"/>
-          <path d="M24.25,20 C24.25,13 20,9.5 13,11.5 C9,12.6 5.5,14.5 2.5,14.5 C6,15 10.5,14.5 15,15.5 C19.5,16.5 22.5,17.5 24.25,20 Z" fill="#f5e4aa" fill-opacity="0.35" stroke="#c9a861" stroke-width="1.2" stroke-linejoin="round"/>
-          <circle cx="24.25" cy="6.75" r="2" fill="#e5cb85" stroke="#a68136" stroke-width="0.9"/>
+      <div class="oz-scroll__bg" aria-hidden="true">
+        <svg class="oz-scroll__watermark" viewBox="0 0 140 100" preserveAspectRatio="xMaxYMid slice">
+          <path d="M98,10 Q102,42 134,50 Q102,58 98,90 Q94,58 62,50 Q94,42 98,10 Z" fill="none" stroke="#c5ab76" stroke-width="3.5"/>
+          <path d="M98,25 Q100,45 120,50 Q100,55 98,75 Q96,55 76,50 Q96,45 98,25 Z" fill="#c5ab76" opacity="0.28"/>
+          <path d="M22,4 C44,18 62,30 78,24 C86,21 90,12 82,8 C74,4 66,14 72,22" fill="none" stroke="#c5ab76" stroke-width="2.5"/>
+          <path d="M22,96 C44,82 62,70 78,76 C86,79 90,88 82,92 C74,96 66,86 72,78" fill="none" stroke="#c5ab76" stroke-width="2.5"/>
+          <circle cx="98" cy="50" r="6" fill="none" stroke="#c5ab76" stroke-width="2"/>
+          <circle cx="52" cy="50" r="14" fill="none" stroke="#c5ab76" stroke-width="2" opacity="0.55"/>
         </svg>
       </div>
-      <svg class="oz-bubble__diamond oz-bubble__diamond--top" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#e5cb85" stroke="#a68136" stroke-width="1"/></svg>
-      <svg class="oz-bubble__diamond oz-bubble__diamond--bottom" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#e5cb85" stroke="#a68136" stroke-width="1"/></svg>
+      <div class="oz-scroll__edges" aria-hidden="true">
+        <span class="oz-scroll__gold oz-scroll__gold--top"></span>
+        <span class="oz-scroll__gold oz-scroll__gold--bottom"></span>
+        <span class="oz-scroll__gold oz-scroll__gold--left"></span>
+        <span class="oz-scroll__gold oz-scroll__gold--right"></span>
+        <span class="oz-scroll__purple oz-scroll__purple--top"></span>
+        <span class="oz-scroll__purple oz-scroll__purple--bottom"></span>
+        <span class="oz-scroll__purple oz-scroll__purple--left"></span>
+        <span class="oz-scroll__purple oz-scroll__purple--right"></span>
+      </div>
+      ${CORNER_SVG('tl')}${CORNER_SVG('tr')}${CORNER_SVG('bl')}${CORNER_SVG('br')}
+      <div class="oz-scroll__badge" aria-hidden="true">
+        <svg class="oz-scroll__badge-svg" viewBox="0 0 118 26" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ozBadgeFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#6c54a3"/>
+              <stop offset="50%" stop-color="#58428c"/>
+              <stop offset="100%" stop-color="#483475"/>
+            </linearGradient>
+          </defs>
+          <polygon points="12,1 106,1 117,13 106,25 12,25 1,13" fill="url(#ozBadgeFill)" stroke="#8b6b35" stroke-width="1.5"/>
+          <polygon points="13,2.8 105,2.8 114.6,13 105,23.2 13,23.2 3.4,13" fill="none" stroke="#e5ca8c" stroke-width="1.4"/>
+          <polygon points="15,13 18.5,9.5 22,13 18.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
+          <polygon points="96,13 99.5,9.5 103,13 99.5,16.5" fill="none" stroke="#e5ca8c" stroke-width="1.2"/>
+        </svg>
+        <span class="oz-scroll__badge-label">Oz</span>
+      </div>
       <button type="button" class="oz-bubble__close" aria-label="Close">×</button>
       <p class="oz-bubble__text"></p>
       <div class="oz-bubble__extra"></div>
@@ -177,11 +204,11 @@ export class DictionaryCard {
     let maxX;
 
     if (this.theme === 'scroll') {
-      placeRight = ozX - w - SCROLL_GAP_PX < SCROLL_WING_PAD_PX;
+      placeRight = ozX - w - SCROLL_GAP_PX < SCROLL_PAD_X;
       rawX = placeRight ? ozX + SCROLL_GAP_PX : ozX - w - SCROLL_GAP_PX;
       rawY = ozY - h * SCROLL_ANCHOR_Y;
-      minX = placeRight ? MARGIN_PX : SCROLL_WING_PAD_PX;
-      maxX = vw - w - (placeRight ? SCROLL_WING_PAD_PX : MARGIN_PX);
+      minX = SCROLL_PAD_X;
+      maxX = vw - w - SCROLL_PAD_X;
     } else {
       placeRight = ozX - w - TAIL_OFFSET_X < MARGIN_PX;
       rawX = placeRight ? ozX + TAIL_OFFSET_X : ozX - w - TAIL_OFFSET_X;
@@ -190,9 +217,11 @@ export class DictionaryCard {
       maxX = vw - w - MARGIN_PX;
     }
 
+    const minY = this.theme === 'scroll' ? SCROLL_PAD_TOP : MARGIN_PX;
+    const maxY = vh - h - (this.theme === 'scroll' ? SCROLL_PAD_X : MARGIN_PX);
     this.el.classList.toggle('oz-bubble--right', placeRight);
     const x = Math.max(minX, Math.min(rawX, maxX));
-    const y = Math.max(MARGIN_PX, Math.min(rawY, vh - h - MARGIN_PX));
+    const y = Math.max(minY, Math.min(rawY, maxY));
     this.el.style.left = `${Math.round(x)}px`;
     this.el.style.top = `${Math.round(y)}px`;
   }

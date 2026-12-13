@@ -201,159 +201,229 @@
         left: 22px;
         transform: scaleX(-1);
       }
-      .oz-bubble__wing {
+      .oz-scroll__bg,
+      .oz-scroll__edges,
+      .oz-scroll__corner,
+      .oz-scroll__badge {
         display: none;
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: -24px;
-        width: 28px;
-        z-index: 1;
         pointer-events: none;
-      }
-      .oz-bubble__wing::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 23.5px;
-        width: 1.5px;
-        background: linear-gradient(180deg, #b89446 0%, #e5cb85 50%, #b89446 100%);
-      }
-      .oz-bubble__wing-cap {
-        position: absolute;
-        left: 0;
-        width: 28px;
-        height: 20px;
-      }
-      .oz-bubble__wing-cap--top {
-        top: -6px;
-      }
-      .oz-bubble__wing-cap--bottom {
-        bottom: -6px;
-        transform: scaleY(-1);
-      }
-      .oz-bubble__wing-crest {
-        position: absolute;
-        top: 50%;
-        left: 10px;
-        width: 16px;
-        height: 14px;
-        transform: translateY(-50%);
-      }
-      .oz-bubble--scroll.loading .oz-bubble__wing-crest {
-        display: none;
-      }
-      .oz-bubble__diamond {
-        display: none;
-        position: absolute;
-        left: 50%;
-        width: 10px;
-        height: 10px;
-        transform: translateX(-50%);
-        z-index: 1;
-        pointer-events: none;
-      }
-      .oz-bubble__diamond--top {
-        top: -5px;
-      }
-      .oz-bubble__diamond--bottom {
-        bottom: -5px;
       }
       .oz-bubble--scroll {
-        min-width: 240px;
-        max-width: 390px;
-        padding: 14px 44px 12px 26px;
-        border-radius: 4px;
-        background: linear-gradient(
-          90deg,
-          rgba(251, 244, 216, 0.97) 0%,
-          rgba(246, 236, 198, 0.96) 68%,
-          rgba(243, 229, 179, 0.88) 90%,
-          rgba(243, 229, 179, 0) 100%
-        );
+        min-width: 260px;
+        max-width: 440px;
+        padding: 20px 36px 14px 36px;
+        border-radius: 0;
+        background: transparent;
         box-shadow: none;
-        color: #2c241b;
-      }
-      .oz-bubble--scroll.oz-bubble--right {
-        padding: 14px 26px 12px 44px;
-        background: linear-gradient(
-          270deg,
-          rgba(251, 244, 216, 0.97) 0%,
-          rgba(246, 236, 198, 0.96) 68%,
-          rgba(243, 229, 179, 0.88) 90%,
-          rgba(243, 229, 179, 0) 100%
-        );
+        color: #3c2754;
+        filter: drop-shadow(0 6px 16px rgba(24, 15, 42, 0.28));
       }
       .oz-bubble--scroll.loading {
-        min-width: 130px;
-        padding: 10px 26px;
-      }
-      .oz-bubble--scroll::before,
-      .oz-bubble--scroll::after {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        height: 1.5px;
-        pointer-events: none;
-        background: linear-gradient(90deg, #b89446 0%, #e5cb85 65%, transparent 100%);
-      }
-      .oz-bubble--scroll::before {
-        top: 0;
-      }
-      .oz-bubble--scroll::after {
-        bottom: 0;
-      }
-      .oz-bubble--scroll.oz-bubble--right::before,
-      .oz-bubble--scroll.oz-bubble--right::after {
-        background: linear-gradient(270deg, #b89446 0%, #e5cb85 65%, transparent 100%);
+        min-width: 185px;
+        padding: 18px 28px 14px 28px;
       }
       .oz-bubble--scroll .oz-bubble__tail {
         display: none;
       }
-      .oz-bubble--scroll .oz-bubble__wing,
-      .oz-bubble--scroll .oz-bubble__diamond {
+      .oz-bubble--scroll .oz-scroll__bg,
+      .oz-bubble--scroll .oz-scroll__edges,
+      .oz-bubble--scroll .oz-scroll__corner,
+      .oz-bubble--scroll .oz-scroll__badge {
         display: block;
       }
-      .oz-bubble--scroll.oz-bubble--right .oz-bubble__wing {
-        left: auto;
-        right: -24px;
+      .oz-scroll__bg {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        background: linear-gradient(180deg, #faf4e1 0%, #f5ebd0 65%, #f0e3c2 100%);
+        box-shadow:
+          inset 0 0 0 4px #c7a667,
+          inset 0 0 0 5px #8e6e39,
+          inset 0 0 0 7px #f7efd9,
+          inset 0 0 0 8px rgba(178, 146, 86, 0.45);
+        -webkit-mask-image:
+          radial-gradient(circle 11px at 0 0, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 100% 0, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 0 100%, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 100% 100%, transparent 10.5px, #000 11px);
+        -webkit-mask-composite: source-in;
+        mask-image:
+          radial-gradient(circle 11px at 0 0, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 100% 0, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 0 100%, transparent 10.5px, #000 11px),
+          radial-gradient(circle 11px at 100% 100%, transparent 10.5px, #000 11px);
+        mask-composite: intersect;
+      }
+      .oz-scroll__watermark {
+        position: absolute;
+        top: 0;
+        right: 2px;
+        height: 100%;
+        width: 140px;
+        opacity: 0.26;
+      }
+      .oz-scroll__edges {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+      .oz-scroll__gold {
+        position: absolute;
+      }
+      .oz-scroll__gold--top {
+        top: 0;
+        left: 10px;
+        right: 10px;
+        height: 4px;
+        background: linear-gradient(180deg, #987742 0%, #e9cf94 48%, #b28d4b 100%);
+        box-shadow: 0 1px 0 #8a6a35;
+      }
+      .oz-scroll__gold--bottom {
+        bottom: 0;
+        left: 10px;
+        right: 10px;
+        height: 4px;
+        background: linear-gradient(180deg, #b28d4b 0%, #e9cf94 52%, #987742 100%);
+        box-shadow: 0 -1px 0 #8a6a35;
+      }
+      .oz-scroll__gold--left {
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 4px;
+        background: linear-gradient(90deg, #987742 0%, #e9cf94 48%, #b28d4b 100%);
+        box-shadow: 1px 0 0 #8a6a35;
+      }
+      .oz-scroll__gold--right {
+        right: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 4px;
+        background: linear-gradient(90deg, #b28d4b 0%, #e9cf94 52%, #987742 100%);
+        box-shadow: -1px 0 0 #8a6a35;
+      }
+      .oz-scroll__purple {
+        position: absolute;
+        background: #674e96;
+      }
+      .oz-scroll__purple--top {
+        top: -4px;
+        left: 14px;
+        right: 14px;
+        height: 1.5px;
+      }
+      .oz-scroll__purple--bottom {
+        bottom: -4px;
+        left: 14px;
+        right: 14px;
+        height: 1.5px;
+      }
+      .oz-scroll__purple--left {
+        left: -4px;
+        top: 14px;
+        bottom: 14px;
+        width: 1.5px;
+      }
+      .oz-scroll__purple--right {
+        right: -4px;
+        top: 14px;
+        bottom: 14px;
+        width: 1.5px;
+      }
+      .oz-scroll__corner {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        z-index: 2;
+      }
+      .oz-scroll__corner--tl {
+        top: -8px;
+        left: -8px;
+      }
+      .oz-scroll__corner--tr {
+        top: -8px;
+        right: -8px;
         transform: scaleX(-1);
       }
+      .oz-scroll__corner--bl {
+        bottom: -8px;
+        left: -8px;
+        transform: scaleY(-1);
+      }
+      .oz-scroll__corner--br {
+        bottom: -8px;
+        right: -8px;
+        transform: scale(-1);
+      }
+      .oz-scroll__badge {
+        position: absolute;
+        top: -13px;
+        left: 50%;
+        width: 118px;
+        height: 26px;
+        transform: translateX(-50%);
+        z-index: 3;
+      }
+      .oz-scroll__badge-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .oz-scroll__badge-label {
+        position: relative;
+        display: block;
+        width: 100%;
+        text-align: center;
+        color: #f4e1b6;
+        font: 700 13.5px/26px 'Segoe UI', system-ui, sans-serif;
+        letter-spacing: 0.4px;
+        text-shadow: 0 1px 2px rgba(24, 14, 42, 0.55);
+      }
+      .oz-bubble--scroll .oz-bubble__text,
+      .oz-bubble--scroll .oz-bubble__extra,
+      .oz-bubble--scroll .oz-bubble__footer {
+        position: relative;
+        z-index: 2;
+      }
       .oz-bubble--scroll .oz-bubble__text {
-        font: italic 600 14.5px/1.48 Georgia, 'Times New Roman', serif;
+        font: italic 700 15px/1.45 Georgia, 'Times New Roman', serif;
+        color: #3c2754;
         text-align: center;
       }
       .oz-bubble--scroll.loading .oz-bubble__text {
-        color: #6b5840;
-        font-weight: 600;
+        color: #5b4575;
+        font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__extra {
-        border-top: 1px solid rgba(180, 142, 72, 0.35);
+        border-top: 1px solid rgba(168, 136, 78, 0.45);
         max-height: 220px;
         overflow-y: auto;
         scrollbar-width: thin;
         text-align: left;
+        color: #3c2754;
       }
       .oz-bubble--scroll .oz-bubble__pos {
-        color: #7c5c26;
+        color: #5c438a;
       }
       .oz-bubble--scroll .oz-bubble__example {
-        color: #6b5840;
+        color: #6b5682;
       }
       .oz-bubble--scroll .oz-bubble__more {
-        color: #8c6423;
+        color: #5a4088;
         font-family: Georgia, 'Times New Roman', serif;
+        font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__close {
-        top: 6px;
-        right: 22px;
-        color: #8d7448;
+        top: 8px;
+        right: 11px;
+        z-index: 4;
+        color: #7a6094;
       }
-      .oz-bubble--scroll.oz-bubble--right .oz-bubble__close {
-        right: auto;
-        left: 22px;
+      .oz-bubble--scroll .oz-bubble__close:hover {
+        background: rgba(95, 72, 145, 0.12);
+        color: #3c2754;
       }
       .oz-bubble--scroll.loading .oz-bubble__close {
         display: none;
