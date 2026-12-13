@@ -204,12 +204,44 @@
       .oz-bubble__wing {
         display: none;
         position: absolute;
-        top: -7px;
-        bottom: -7px;
+        top: 0;
+        bottom: 0;
         left: -24px;
         width: 28px;
-        height: calc(100% + 14px);
         pointer-events: none;
+      }
+      .oz-bubble__wing::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 23.5px;
+        width: 1.5px;
+        background: linear-gradient(180deg, #b89446 0%, #e5cb85 50%, #b89446 100%);
+      }
+      .oz-bubble__wing-cap {
+        position: absolute;
+        left: 0;
+        width: 28px;
+        height: 20px;
+      }
+      .oz-bubble__wing-cap--top {
+        top: -6px;
+      }
+      .oz-bubble__wing-cap--bottom {
+        bottom: -6px;
+        transform: scaleY(-1);
+      }
+      .oz-bubble__wing-crest {
+        position: absolute;
+        top: 50%;
+        left: 10px;
+        width: 16px;
+        height: 14px;
+        transform: translateY(-50%);
+      }
+      .oz-bubble--scroll.loading .oz-bubble__wing-crest {
+        display: none;
       }
       .oz-bubble__diamond {
         display: none;

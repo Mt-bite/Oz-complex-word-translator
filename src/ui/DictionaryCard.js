@@ -18,17 +18,24 @@ export class DictionaryCard {
     this.el = document.createElement('div');
     this.el.className = 'oz-bubble';
     this.el.innerHTML = `
-      <svg class="oz-bubble__wing" viewBox="0 0 36 80" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M36,7 C24,7 18,14 14,24 C10,33 5,37 2,40 C5,43 10,47 14,56 C18,66 24,73 36,73" fill="none" stroke="#c9a861" stroke-width="2" vector-effect="non-scaling-stroke"/>
-        <path d="M35,10 C25,11 20,17 17,26 C14,34 10,38 6,40 C10,42 14,46 17,54 C20,63 25,69 35,70" fill="none" stroke="#f5e4aa" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
-        <path d="M31,7 L31,73" fill="none" stroke="#c9a861" stroke-width="1.4" stroke-opacity="0.75" vector-effect="non-scaling-stroke"/>
-        <path d="M36,7 C30,3 22,2 18,6 C15,9 18,14 23,12 C26,11 25,7 22,7" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        <path d="M34,6 C29,3.5 23,3.5 20,6" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        <path d="M36,73 C30,77 22,78 18,74 C15,71 18,66 23,68 C26,69 25,73 22,73" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        <path d="M34,74 C29,76.5 23,76.5 20,74" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        <path d="M12,40 L18,35 L24,40 L18,45 Z" fill="#f5e4aa" stroke="#c9a861" stroke-width="1.1" vector-effect="non-scaling-stroke"/>
-        <path d="M24,40 L31,40" fill="none" stroke="#f5e4aa" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      </svg>
+      <div class="oz-bubble__wing" aria-hidden="true">
+        <svg class="oz-bubble__wing-cap oz-bubble__wing-cap--top" viewBox="0 0 28 20">
+          <path d="M28,6.75 C21,6.75 16,2 11,3 C7,3.8 6,8 10,9.5 C13,10.5 14.5,7.5 12,6.5" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M27,5.5 C21,5.5 16.5,2.5 12,3.5" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round"/>
+          <path d="M24.25,20 C24.25,13 20,9.5 13,11.5 C9,12.6 5.5,14.5 2.5,14.5 C6,15 10.5,14.5 15,15.5 C19.5,16.5 22.5,17.5 24.25,20 Z" fill="#f5e4aa" fill-opacity="0.35" stroke="#c9a861" stroke-width="1.2" stroke-linejoin="round"/>
+          <circle cx="24.25" cy="6.75" r="2" fill="#e5cb85" stroke="#a68136" stroke-width="0.9"/>
+        </svg>
+        <svg class="oz-bubble__wing-crest" viewBox="0 0 16 14">
+          <path d="M1,7 L8.5,3 L14.25,7 L8.5,11 Z" fill="#f5e4aa" stroke="#c9a861" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M5,7 L8.5,5 L12,7 L8.5,9 Z" fill="#c9a861"/>
+        </svg>
+        <svg class="oz-bubble__wing-cap oz-bubble__wing-cap--bottom" viewBox="0 0 28 20">
+          <path d="M28,6.75 C21,6.75 16,2 11,3 C7,3.8 6,8 10,9.5 C13,10.5 14.5,7.5 12,6.5" fill="none" stroke="#c9a861" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M27,5.5 C21,5.5 16.5,2.5 12,3.5" fill="none" stroke="#f5e4aa" stroke-width="0.9" stroke-linecap="round"/>
+          <path d="M24.25,20 C24.25,13 20,9.5 13,11.5 C9,12.6 5.5,14.5 2.5,14.5 C6,15 10.5,14.5 15,15.5 C19.5,16.5 22.5,17.5 24.25,20 Z" fill="#f5e4aa" fill-opacity="0.35" stroke="#c9a861" stroke-width="1.2" stroke-linejoin="round"/>
+          <circle cx="24.25" cy="6.75" r="2" fill="#e5cb85" stroke="#a68136" stroke-width="0.9"/>
+        </svg>
+      </div>
       <svg class="oz-bubble__diamond oz-bubble__diamond--top" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#e5cb85" stroke="#a68136" stroke-width="1"/></svg>
       <svg class="oz-bubble__diamond oz-bubble__diamond--bottom" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#e5cb85" stroke="#a68136" stroke-width="1"/></svg>
       <button type="button" class="oz-bubble__close" aria-label="Close">×</button>
