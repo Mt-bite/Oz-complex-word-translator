@@ -1,4 +1,5 @@
 // Launches Electron. With --dev it also starts the Vite dev server and points Electron at it.
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -13,7 +14,8 @@ if (dev) env.VITE_DEV_SERVER_URL = URL;
 
 let vite = null;
 if (dev) {
-  vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { stdio: 'inherit', env });
+  const viteBin = path.resolve('node_modules', 'vite', 'bin', 'vite.js');
+  vite = spawn(process.execPath, [viteBin, '--port', String(PORT), '--strictPort'], { stdio: 'inherit', env });
   for (let i = 0; ; i++) {
     try {
       await fetch(URL);

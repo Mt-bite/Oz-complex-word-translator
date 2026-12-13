@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Stage } from './core/Stage.js';
 import { Loop } from './core/Loop.js';
 import { ScreenSpace } from './core/ScreenSpace.js';
@@ -7,6 +8,7 @@ import { Character } from './character/Character.js';
 import { ACTIONS } from './character/states.js';
 import { PointerDirector } from './interaction/PointerDirector.js';
 import { MobMenu } from './interaction/MobMenu.js';
+import { DictionaryCard } from './ui/DictionaryCard.js';
 
 const host = window.mobHost ?? null;
 const { settings, save } = await connectSettings();
@@ -18,7 +20,13 @@ let mobName = MOBS[settings.mob] ? settings.mob : 'bee';
 const character = new Character({ mob: createMob(mobName), scene: stage.scene, settings });
 stage.scene.add(character.mob.root);
 const menu = new MobMenu({ settings, save });
-const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu });
+const card = new DictionaryCard({
+  onClose: () => {
+    character.socialMode = false;
+    character.restLift = 0;
+  },
+});
+const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu, card });
 
 /** Swap the pet's body in place; the character keeps its position, mood and state. */
 function applyMob(name) {
@@ -44,11 +52,25 @@ function updatePlacement() {
   stage.setShadowStrength(1 - character.lift / (1.2 * scale));
 }
 
+const _headPos = new THREE.Vector3();
+function headScreenPos() {
+  character.mob.joints.head.getWorldPosition(_headPos);
+  _headPos.project(stage.camera);
+  return {
+    x: (_headPos.x * 0.5 + 0.5) * stage.width,
+    y: (-_headPos.y * 0.5 + 0.5) * stage.height,
+  };
+}
+
 const loop = new Loop((dt, t) => {
   if (settings.mob !== mobName) applyMob(settings.mob);
   updatePlacement();
   director.update(dt);
   character.update(dt, t);
+  if (card.isOpen) {
+    const pos = headScreenPos();
+    card.anchorTo(pos.x, pos.y);
+  }
   stage.render();
 });
 loop.start();
@@ -62,6 +84,36 @@ host?.onCommand(({ type, name, surprised }) => {
     character.trigger('wake', {}, true);
   } else if (type === 'trigger' && ACTIONS.includes(name)) {
     character.trigger(name, { then: 'idle' }, true);
+  }
+});
+
+let activeLookupId = 0;
+host?.onDictionary((msg) => {
+  if (!msg) return;
+  if (msg.phase === 'loading') {
+    activeLookupId = msg.requestId;
+    const scale = screen.scaleForPixels(settings.petSize);
+    const [minX, maxX] = screen.movementRange(scale);
+    const screenH = Math.max(window.screen.availHeight || 0, stage.height);
+    const maxLift = Math.max(0, (screenH - 24) / screen.pixelsPerUnit - character.mob.height * scale);
+
+    const anchorX = (msg.anchor.x / Math.max(1, stage.width) - 0.5) * 2 * screen.halfWidth;
+    const offsetX = anchorX > maxX - 1.4 * scale ? -1.1 * scale : 1.1 * scale;
+    const targetX = Math.max(minX, Math.min(maxX, anchorX + offsetX));
+    const liftFromBottom = (screenH - msg.anchor.y - 40) / screen.pixelsPerUnit - character.mob.height * scale * 0.7;
+    const targetLift = Math.max(0, Math.min(maxLift, liftFromBottom));
+
+    character.socialMode = true;
+    character.restLift = targetLift;
+    character.loco.walkTo(targetX);
+    character.trigger('curious', { then: 'idle' }, true);
+    card.showLoading();
+    const pos = headScreenPos();
+    card.anchorTo(pos.x, pos.y);
+  } else if (msg.phase === 'result' && msg.requestId === activeLookupId) {
+    card.showResult(msg.entry);
+    const pos = headScreenPos();
+    card.anchorTo(pos.x, pos.y);
   }
 });
 

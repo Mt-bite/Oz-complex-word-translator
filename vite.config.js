@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
-  assetsInclude: ['**/*.glb'],
+  assetsInclude: ['**/*.glb', '**/*.png'],
   build: {
     target: 'chrome130',
     chunkSizeWarningLimit: 1000,

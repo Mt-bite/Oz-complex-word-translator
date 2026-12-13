@@ -39,10 +39,9 @@ export class Axolotl {
     this.pose = p;
 
     const bob = Math.sin(this.bobPhase) * 0.035 * (1 - sit);
-    j.hips.position.y = HOVER * (1 - sit) + this.parts.legLength * sit + p.bodyY + bob - p.crouch * 0.5;
+    j.hips.position.y = HOVER * (1 - sit) + this.parts.legLength * sit + p.bodyY + bob;
 
-    const squash = 1 - p.crouch * 1.5;
-    j.torso.scale.set(1 / Math.sqrt(squash) + breath * 0.004, squash + breath * 0.01, 1 / Math.sqrt(squash));
+    j.torso.scale.set(1 + breath * 0.004, 1 + breath * 0.01, 1);
 
     j.torso.rotation.set(p.torsoPitch * (1 - 0.6 * sit) + this.lean * 0.6 - this.climb * 0.15, p.torsoYaw, p.torsoRoll);
   }

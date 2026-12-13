@@ -411,8 +411,7 @@ export const STATES = {
     update(c, dt, t, s, p) {
       c.poseRate = 12;
       const { scale, minX, maxX, halfHeight, floorY } = c.placement;
-      if (s.landed < 0) {
-        const dazed = t < s.daze;
+      const dazed = t < s.daze;
         if (dazed) {
           s.vy -= 5.5 * scale * dt;
           s.vx *= Math.exp(-0.6 * dt);
@@ -451,46 +450,12 @@ export const STATES = {
         if (c.lift <= 0) {
           c.lift = 0;
           c.restLift = 0;
-          s.landed = t;
-          s.impact = clamp01(-s.vy / (7 * scale));
-          s.slide = s.vx * 0.6;
-          c.face.setExpression(s.impact > 0.6 ? 'annoyed' : 'nervous');
           c.loco.stop();
+          return then(p);
         } else if (!dazed && speed < 0.5) {
-          return { name: 'grumpy', params: { then: then(p) } };
+          return then(p);
         }
         return;
-      }
-      const k = t - s.landed;
-      // Skid to a halt, then shake it off.
-      s.slide *= Math.exp(-5 * dt);
-      c.loco.x = c.loco.targetX = Math.min(maxX, Math.max(minX, c.loco.x + s.slide * dt));
-      const squash = s.impact * Math.max(0, 1 - k / 0.45);
-      c.target.crouch = 0.12 * squash;
-      c.target.torsoPitch = 0.22 * squash;
-      c.target.headPitch = 0.35 * squash;
-      c.target.sit = Math.max(0, 1 - k / 1.2);
-      if (k > 0.5 && k < 1.6) c.overlay.headRoll = Math.sin(k * 14) * 0.12 * s.impact * (1.6 - k);
-      if (k > 1.4) return { name: 'grumpy', params: { then: then(p) } };
-    },
-  },
-
-  // Post-throw sulk: red eyes, a huffy shake, glares straight at the cursor.
-  grumpy: {
-    priority: 5,
-    enter(c) {
-      c.face.setExpression('angry');
-      c.loco.stop();
-    },
-    update(c, dt, t, s, p) {
-      c.poseRate = 9;
-      const huff = env(t, 0, 3.6, 0.3);
-      c.target.headPitch = 0.1 * huff;
-      c.target.crouch = 0.02 * huff;
-      c.overlay.torsoRoll = Math.sin(t * 22) * 0.04 * env(t, 0.2, 1.2, 0.2);
-      c.overlay.bodyY = Math.abs(Math.sin(t * 11)) * 0.015 * env(t, 0.2, 1.2, 0.2);
-      if (!c.attention) c.lookHint = [0, 0];
-      if (t > 3.8) return then(p);
     },
   },
 

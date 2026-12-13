@@ -75,6 +75,132 @@
       .mob-menu__value {
         opacity: 0.85;
       }
+      .oz-bubble {
+        position: fixed;
+        z-index: 20;
+        min-width: 110px;
+        max-width: 290px;
+        padding: 11px 28px 10px 14px;
+        box-sizing: border-box;
+        border-radius: 16px;
+        background: #ffffff;
+        color: #1f2328;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.06);
+        font: 500 13.5px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        cursor: default;
+        opacity: 0;
+        transform: translateY(4px) scale(0.96);
+        visibility: hidden;
+        transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms;
+        pointer-events: auto;
+      }
+      .oz-bubble.open {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+        transition-delay: 0s;
+      }
+      .oz-bubble.loading {
+        padding: 9px 15px;
+      }
+      .oz-bubble__close {
+        position: absolute;
+        top: 6px;
+        right: 7px;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: #8c959f;
+        font: 600 14px/20px system-ui, sans-serif;
+        text-align: center;
+        cursor: pointer;
+      }
+      .oz-bubble__close:hover {
+        background: rgba(0, 0, 0, 0.06);
+        color: #1f2328;
+      }
+      .oz-bubble.loading .oz-bubble__close {
+        display: none;
+      }
+      .oz-bubble__text {
+        margin: 0;
+        word-wrap: break-word;
+      }
+      .oz-bubble.loading .oz-bubble__text {
+        color: #57606a;
+        font-weight: 500;
+      }
+      .oz-bubble__extra {
+        display: none;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #eaeef2;
+        max-height: 210px;
+        overflow-y: auto;
+      }
+      .oz-bubble__extra.open {
+        display: block;
+      }
+      .oz-bubble__pos {
+        margin: 6px 0 3px;
+        color: #57606a;
+        font-size: 12px;
+        font-style: italic;
+        font-weight: 600;
+      }
+      .oz-bubble__pos:first-child {
+        margin-top: 0;
+      }
+      .oz-bubble__list {
+        margin: 0;
+        padding-left: 16px;
+        font-size: 12.5px;
+        line-height: 1.4;
+      }
+      .oz-bubble__list li {
+        margin-bottom: 4px;
+      }
+      .oz-bubble__example {
+        display: block;
+        margin-top: 2px;
+        color: #6e7781;
+        font-style: italic;
+      }
+      .oz-bubble__footer {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 6px;
+      }
+      .oz-bubble__footer:empty {
+        display: none;
+      }
+      .oz-bubble__more {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #3b5bdb;
+        font: 600 12px/1.2 inherit;
+        cursor: pointer;
+      }
+      .oz-bubble__more:hover {
+        text-decoration: underline;
+      }
+      .oz-bubble__tail {
+        position: absolute;
+        bottom: -9px;
+        right: 22px;
+        width: 18px;
+        height: 12px;
+        pointer-events: none;
+      }
+      .oz-bubble--right .oz-bubble__tail {
+        right: auto;
+        left: 22px;
+        transform: scaleX(-1);
+      }
     </style>
   </head>
   <body>

@@ -1,11 +1,12 @@
 // Mirrors electron/settings.js; used as a fallback when running in a plain browser (npx vite).
 export const DEFAULTS = {
   mob: 'bee',
-  petSize: 210,
+  petSize: 105,
   autoWalk: true,
   walkSpeed: 1,
   idleSleepMin: 5,
   openAtLogin: false,
+  autoExplain: true,
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';

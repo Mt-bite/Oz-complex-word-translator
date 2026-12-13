@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 const SLEEPING = new Set(['sleep', 'sleepy']);
-const AIRBORNE = new Set(['carried', 'drop']);
 const DRAG_THRESHOLD_PX = 6;
 const PET_WINDOW = 3;
 const GAZE_DEPTH = 4;
@@ -12,14 +11,14 @@ const THROW_SPEED = 3.5;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class PointerDirector {
-  constructor({ character, screen, host, canvas, menu = null }) {
+  constructor({ character, screen, host, canvas, menu = null, card = null }) {
     this.character = character;
     this.screen = screen;
     this.host = host;
     this.menu = menu;
+    this.card = card;
     this.pointer = null;
     this.over = false;
-    this.airborne = false;
     this.press = null;
     this.drag = null;
     this.pets = [];
@@ -87,6 +86,7 @@ export class PointerDirector {
       if (!menu.contains(e.target)) menu.close();
       return;
     }
+    if (this.card?.isOpen && this.card.contains(e.target)) return;
     if (e.button === 2) {
       if (this.over && !this.drag) this.menu?.open(e.clientX, e.clientY);
       return;
@@ -135,18 +135,13 @@ export class PointerDirector {
     const c = this.character;
     const w = this.pointer ? this.#world(this.pointer.x, this.pointer.y) : null;
 
-    const over = !!this.drag || !!this.menu?.isOpen || (!!w && this.#hits(w));
+    const hitsPet = !!w && this.#hits(w);
+    const over = !!this.drag || !!this.menu?.isOpen || !!this.card?.isHovered || hitsPet;
     if (over !== this.over) {
       this.over = over;
       this.host?.setPointerOver(over);
-      document.body.classList.toggle('grab', over);
     }
-
-    const airborne = !!this.drag || AIRBORNE.has(c.stateName) || c.lift > 0.03 || c.restLift > 0.03;
-    if (airborne !== this.airborne) {
-      this.airborne = airborne;
-      this.host?.setExpanded(airborne);
-    }
+    document.body.classList.toggle('grab', !!this.drag || (!this.card?.isHovered && !this.menu?.isOpen && hitsPet));
 
     if (this.drag) {
       const d = this.drag;

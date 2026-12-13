@@ -25,14 +25,17 @@ const chunk = (type, data) => {
   return Buffer.concat([len, body, crc]);
 };
 
-function encodePNG(size, alphaAt) {
+function encodePNG(size, pixelAt) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   for (let y = 0; y < size; y++) {
     raw[y * (size * 4 + 1)] = 0;
     for (let x = 0; x < size; x++) {
       const i = y * (size * 4 + 1) + 1 + x * 4;
-      raw[i] = raw[i + 1] = raw[i + 2] = 0;
-      raw[i + 3] = Math.round(255 * Math.min(1, Math.max(0, alphaAt((x + 0.5) / size, (y + 0.5) / size))));
+      const [r, g, b, a] = pixelAt((x + 0.5) / size, (y + 0.5) / size);
+      raw[i] = r;
+      raw[i + 1] = g;
+      raw[i + 2] = b;
+      raw[i + 3] = Math.round(255 * Math.min(1, Math.max(0, a)));
     }
   }
   const ihdr = Buffer.alloc(13);
@@ -70,6 +73,16 @@ function bee(x, y, px) {
 
 fs.mkdirSync(out, { recursive: true });
 for (const [name, size] of [['trayTemplate.png', 22], ['trayTemplate@2x.png', 44]]) {
-  fs.writeFileSync(path.join(out, name), encodePNG(size, (x, y) => bee(x, y, 1 / size)));
+  fs.writeFileSync(path.join(out, name), encodePNG(size, (x, y) => [0, 0, 0, bee(x, y, 1 / size)]));
 }
+fs.writeFileSync(
+  path.join(out, 'trayWin.png'),
+  encodePNG(32, (x, y) => {
+    const a = bee(x, y, 1 / 32);
+    if (a <= 0) return [0, 0, 0, 0];
+    // Warm amber bee body with white wings so it reads cleanly on dark or light Windows taskbars.
+    const isWing = y < 0.38 && x > 0.36;
+    return isWing ? [240, 246, 255, a] : [245, 196, 66, a];
+  }),
+);
 console.log('wrote tray icons to', out);

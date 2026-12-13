@@ -2,10 +2,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
 import { MOBS, SIZES, loadSettings, saveSettings } from './settings.js';
+import { lookupWord } from './dictionary.js';
+import { createSelectionWatcher } from './selectionWatcher.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
-const STRIP_HEIGHT_RATIO = 2.6;
 const IDLE_POLL_MS = 15_000;
 const ASLEEP = new Set(['sleep', 'sleepy']);
 
@@ -14,23 +15,32 @@ let win = null;
 let tray = null;
 let beeState = 'boot';
 let idleSleeping = false;
-let expanded = false;
+let lookupSeq = 0;
+let watcher = null;
 
 if (!app.requestSingleInstanceLock()) {
   console.log('Minecraft Mob is already running (check the menu bar). Quitting this copy.');
   app.quit();
 }
 
-// A short strip along the bottom normally; the full work area while the bee is being carried or falling.
-function stripBounds() {
-  const { workArea } = screen.getPrimaryDisplay();
-  const height = expanded ? workArea.height : Math.min(workArea.height, Math.round(settings.petSize * STRIP_HEIGHT_RATIO));
-  return { x: workArea.x, y: workArea.y + workArea.height - height, width: workArea.width, height };
+// Keep the transparent click-through overlay at the full primary workArea so landing never resizes the canvas.
+function workAreaBounds() {
+  return screen.getPrimaryDisplay().workArea;
+}
+
+const IS_MAC = process.platform === 'darwin';
+
+function applyBounds() {
+  if (!win) return;
+  const bounds = workAreaBounds();
+  if (!IS_MAC) win.setResizable(true);
+  win.setBounds(bounds);
+  if (!IS_MAC) win.setResizable(false);
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    ...stripBounds(),
+    ...workAreaBounds(),
     transparent: true,
     frame: false,
     hasShadow: false,
@@ -52,8 +62,8 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
-  win.setAlwaysOnTop(true, 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setAlwaysOnTop(true, IS_MAC ? 'floating' : 'screen-saver');
+  if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => (win = null));
@@ -66,21 +76,43 @@ const send = (channel, payload) => win?.webContents.send(channel, payload);
 const command = (type, extra = {}) => send('command', { type, ...extra });
 
 function applySettings(patch) {
-  const prevSize = settings.petSize;
   Object.assign(settings, patch);
   saveSettings(settings);
-  if (settings.petSize !== prevSize) win?.setBounds(stripBounds());
   if ('openAtLogin' in patch) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
+  if ('autoExplain' in patch) syncWatcher();
   send('settings', settings);
   buildTray();
 }
 
+function syncWatcher() {
+  if (!watcher) return;
+  if (settings.autoExplain) watcher.start();
+  else watcher.stop();
+}
+
+async function handleSelection({ word, x, y }) {
+  if (!win || !settings.autoExplain) return;
+  const { workArea } = screen.getPrimaryDisplay();
+  const dip = screen.screenToDipPoint({ x, y });
+  const anchor = { x: dip.x - workArea.x, y: dip.y - workArea.y };
+
+  const requestId = ++lookupSeq;
+  send('dictionary', { phase: 'loading', requestId, word, anchor });
+
+  const entry = await lookupWord(word);
+  if (requestId === lookupSeq) {
+    send('dictionary', { phase: 'result', requestId, word, entry, anchor });
+  }
+}
+
 function buildTray() {
   if (!tray) {
-    const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'trayTemplate.png'));
-    icon.setTemplateImage(true);
+    const iconName = IS_MAC ? 'trayTemplate.png' : 'trayWin.png';
+    const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', iconName));
+    if (IS_MAC) icon.setTemplateImage(true);
     tray = new Tray(icon);
     tray.setToolTip('Minecraft Mob');
+    if (!IS_MAC) tray.on('click', () => tray.popUpContextMenu());
   }
   const asleep = ASLEEP.has(beeState);
   const radio = (label, key, value) => ({ label, type: 'radio', checked: settings[key] === value, click: () => applySettings({ [key]: value }) });
@@ -91,6 +123,7 @@ function buildTray() {
     { label: 'Wave', click: () => command('trigger', { name: 'wave' }), enabled: !asleep },
     { type: 'separator' },
     { label: 'Wanders around', type: 'checkbox', checked: settings.autoWalk, click: (i) => applySettings({ autoWalk: i.checked }) },
+    { label: 'Auto-explain highlighted text', type: 'checkbox', checked: settings.autoExplain, click: (i) => applySettings({ autoExplain: i.checked }) },
     {
       label: 'Mob',
       submenu: Object.entries(MOBS).map(([key, label]) => radio(label, 'mob', key)),
@@ -124,11 +157,6 @@ function pollIdle() {
 ipcMain.handle('settings:get', () => settings);
 ipcMain.on('settings:set', (_e, patch) => applySettings(patch));
 ipcMain.on('pointer:over', (_e, over) => win?.setIgnoreMouseEvents(!over, { forward: true }));
-ipcMain.on('window:expand', (_e, on) => {
-  if (on === expanded) return;
-  expanded = on;
-  win?.setBounds(stripBounds());
-});
 ipcMain.on('state', (_e, name) => {
   if (ASLEEP.has(name) !== ASLEEP.has(beeState)) {
     beeState = name;
@@ -140,11 +168,17 @@ app.whenReady().then(() => {
   app.dock?.hide();
   createWindow();
   buildTray();
+  watcher = createSelectionWatcher({ ignorePid: process.pid, onSelection: handleSelection });
+  syncWatcher();
   setInterval(pollIdle, IDLE_POLL_MS);
-  screen.on('display-metrics-changed', () => win?.setBounds(stripBounds()));
-  screen.on('display-added', () => win?.setBounds(stripBounds()));
-  screen.on('display-removed', () => win?.setBounds(stripBounds()));
+  screen.on('display-metrics-changed', () => applyBounds());
+  screen.on('display-added', () => applyBounds());
+  screen.on('display-removed', () => applyBounds());
 });
 
-app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => watcher?.stop());
+app.on('window-all-closed', () => {
+  watcher?.stop();
+  app.quit();
+});
 app.on('second-instance', () => win?.showInactive());
