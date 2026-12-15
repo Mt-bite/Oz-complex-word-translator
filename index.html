@@ -233,8 +233,6 @@
       }
       .oz-scroll__slices {
         display: none;
-        position: relative;
-        flex-direction: column;
         width: 100%;
         height: 100%;
       }
@@ -242,45 +240,12 @@
         display: none;
       }
       .oz-bubble--scroll.oz-bubble--unfurled .oz-scroll__slices {
-        display: flex;
+        display: block;
       }
-      .oz-scroll__slice--top {
+      .oz-scroll__canvas {
+        display: block;
         width: 100%;
-        height: 73.83px;
-        flex: 0 0 auto;
-        margin-bottom: -0.5px;
-        display: block;
-      }
-      .oz-scroll__slice--mid {
-        width: 100%;
-        flex: 1 1 auto;
-        background-size: 100% 100%;
-        background-repeat: no-repeat;
-      }
-      .oz-scroll__slice--bot {
-        width: 100%;
-        height: 38.28px;
-        flex: 0 0 auto;
-        margin-top: -0.5px;
-        display: block;
-      }
-      .oz-scroll__medallion {
-        position: absolute;
-        right: 64.53px;
-        bottom: 31.72px;
-        width: 112.66px;
-        height: 52.5px;
-        pointer-events: none;
-        display: block;
-      }
-      .oz-scroll__feather {
-        position: absolute;
-        right: 48.13px;
-        bottom: 29px;
-        width: 43.75px;
-        height: 54.69px;
-        pointer-events: none;
-        display: block;
+        height: 100%;
       }
       .oz-bubble--scroll .oz-bubble__text,
       .oz-bubble--scroll .oz-bubble__extra,

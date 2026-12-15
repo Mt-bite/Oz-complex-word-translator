@@ -15,6 +15,14 @@ const SCROLL_PAD_BOTTOM = 8;
 const SCROLL_ANCHOR_Y = 0.55;
 const SCROLL_UNFURL_THRESHOLD_PX = 154;
 
+function loadSprite(src, onReady) {
+  if (typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.onload = onReady;
+  img.src = src;
+  return img;
+}
+
 /**
  * Floating speech bubble (or ornate parchment scroll for Oz/raven) anchored near the pet's head.
  * Shows "reading..." while fetching, then a concise primary definition without repeating the word
@@ -35,11 +43,7 @@ export class DictionaryCard {
       <div class="oz-scroll__frame" aria-hidden="true">
         <img class="oz-scroll__img oz-scroll__img--full" src="${bannerClean}" alt="" draggable="false" />
         <div class="oz-scroll__slices">
-          <img class="oz-scroll__slice oz-scroll__slice--top" src="${bannerTop}" alt="" draggable="false" />
-          <div class="oz-scroll__slice oz-scroll__slice--mid" style="background-image:url('${bannerMid}')"></div>
-          <img class="oz-scroll__slice oz-scroll__slice--bot" src="${bannerBot}" alt="" draggable="false" />
-          <img class="oz-scroll__medallion" src="${bannerMedallion}" alt="" draggable="false" />
-          <img class="oz-scroll__feather" src="${bannerFeather}" alt="" draggable="false" />
+          <canvas class="oz-scroll__canvas"></canvas>
         </div>
       </div>
       <button type="button" class="oz-bubble__close" aria-label="Close">×</button>
@@ -50,6 +54,21 @@ export class DictionaryCard {
         <path d="M2,0 L16,12 L10,0 Z" fill="#ffffff"/>
       </svg>
     `;
+
+    this.scrollCanvas = this.el.querySelector('.oz-scroll__canvas');
+    const redraw = () => {
+      if (this.el.classList.contains('oz-bubble--unfurled')) this.#drawScrollCanvas();
+    };
+    this.scrollSprites = {
+      top: loadSprite(bannerTop, redraw),
+      mid: loadSprite(bannerMid, redraw),
+      bot: loadSprite(bannerBot, redraw),
+      medallion: loadSprite(bannerMedallion, redraw),
+      feather: loadSprite(bannerFeather, redraw),
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(redraw).observe(this.el);
+    }
 
     this.closeBtn = this.el.querySelector('.oz-bubble__close');
     this.textEl = this.el.querySelector('.oz-bubble__text');
@@ -150,9 +169,60 @@ export class DictionaryCard {
       this.el.classList.remove('oz-bubble--unfurled');
       const unfurled = this.expanded || this.el.scrollHeight > SCROLL_UNFURL_THRESHOLD_PX;
       this.el.classList.toggle('oz-bubble--unfurled', unfurled);
+      if (unfurled) this.#drawScrollCanvas();
     };
     check();
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(check);
+  }
+
+  #drawScrollCanvas() {
+    if (!this.scrollCanvas || this.theme !== 'scroll') return;
+    if (!this.el.classList.contains('oz-bubble--unfurled')) return;
+    const { top, mid, bot, medallion, feather } = this.scrollSprites;
+    if (!top?.complete || !mid?.complete || !bot?.complete || !medallion?.complete || !feather?.complete) return;
+
+    const w = this.el.offsetWidth || 560;
+    const h = this.el.offsetHeight || 148;
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(1, Math.round(w * dpr));
+    const ch = Math.max(1, Math.round(h * dpr));
+    if (this.scrollCanvas.width !== cw || this.scrollCanvas.height !== ch) {
+      this.scrollCanvas.width = cw;
+      this.scrollCanvas.height = ch;
+    }
+
+    const ctx = this.scrollCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = true;
+
+    const scale = w / 1024;
+    const topPx = Math.round(134 * scale * dpr);
+    const botPx = Math.round(69 * scale * dpr);
+    const midPx = Math.max(0, ch - topPx - botPx);
+
+    // Draw top/mid/bot onto exact adjacent integer device-pixel rectangles so semi-transparent fades never double-blend or gap.
+    ctx.drawImage(top, 0, 0, top.width, top.height - 1, 0, 0, cw, topPx);
+    if (midPx > 0) {
+      ctx.drawImage(mid, 0, 4, mid.width, Math.max(1, mid.height - 8), 0, topPx, cw, midPx);
+    }
+    ctx.drawImage(bot, 0, 1, bot.width, bot.height - 1, 0, topPx + midPx, cw, ch - (topPx + midPx));
+
+    const pxScale = scale * dpr;
+    ctx.drawImage(
+      medallion,
+      700 * pxScale,
+      ch - (270 - 116) * pxScale,
+      medallion.width * pxScale,
+      medallion.height * pxScale,
+    );
+    ctx.drawImage(
+      feather,
+      856 * pxScale,
+      ch - (270 - 117) * pxScale,
+      feather.width * pxScale,
+      feather.height * pxScale,
+    );
   }
 
   #renderExtra(meanings) {
