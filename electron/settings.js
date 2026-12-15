@@ -5,7 +5,7 @@ import { app } from 'electron';
 export const SIZES = { small: 75, medium: 105, large: 145 };
 export const MOBS = { bee: 'Bee', axolotl: 'Axolotl', raven: 'Raven' };
 export const TEXT_BOX_STYLES = {
-  auto: 'Auto (Oz for Raven)',
+  auto: 'Auto (Side box for Raven)',
   scroll: 'Oz Scroll',
   bubble: 'Speech Bubble',
 };

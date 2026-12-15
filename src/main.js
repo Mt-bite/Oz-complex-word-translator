@@ -21,6 +21,8 @@ function resolveCardTheme(mob, style) {
   return mob === 'raven' ? 'scroll' : 'bubble';
 }
 
+const isSideTextBox = (theme) => theme === 'scroll';
+
 let mobName = MOBS[settings.mob] ? settings.mob : 'bee';
 let cardTheme = resolveCardTheme(mobName, settings.textBoxStyle);
 const character = new Character({ mob: createMob(mobName), scene: stage.scene, settings });
@@ -111,11 +113,21 @@ host?.onDictionary((msg) => {
     const screenH = Math.max(window.screen.availHeight || 0, stage.height);
     const maxLift = Math.max(0, (screenH - 24) / screen.pixelsPerUnit - character.mob.height * scale);
 
-    const anchorX = (msg.anchor.x / Math.max(1, stage.width) - 0.5) * 2 * screen.halfWidth;
-    const offsetX = anchorX > maxX - 1.4 * scale ? -1.1 * scale : 1.1 * scale;
-    const targetX = Math.max(minX, Math.min(maxX, anchorX + offsetX));
-    const liftFromBottom = (screenH - msg.anchor.y - 40) / screen.pixelsPerUnit - character.mob.height * scale * 0.7;
-    const targetLift = Math.max(0, Math.min(maxLift, liftFromBottom));
+    const anchorX = screen.toWorldX(msg.anchor.x);
+    let targetX;
+    let desiredLift;
+    if (isSideTextBox(cardTheme)) {
+      // Side text box category: hover above the selected word so neither pet nor banner covers the text.
+      const floorY = screen.floorY(scale);
+      const bodyGap = Math.max(24, 96 - 0.68 * settings.petSize);
+      targetX = Math.max(minX, Math.min(maxX, anchorX));
+      desiredLift = screen.heightAboveFloor(msg.anchor.y - bodyGap, floorY);
+    } else {
+      const offsetX = anchorX > maxX - 1.4 * scale ? -1.1 * scale : 1.1 * scale;
+      targetX = Math.max(minX, Math.min(maxX, anchorX + offsetX));
+      desiredLift = (screenH - msg.anchor.y - 40) / screen.pixelsPerUnit - character.mob.height * scale * 0.7;
+    }
+    const targetLift = Math.max(0, Math.min(maxLift, desiredLift));
 
     character.socialMode = true;
     character.restLift = targetLift;

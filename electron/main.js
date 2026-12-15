@@ -130,7 +130,31 @@ function buildTray() {
     },
     {
       label: 'Text box',
-      submenu: Object.entries(TEXT_BOX_STYLES).map(([key, label]) => radio(label, 'textBoxStyle', key)),
+      submenu: [
+        {
+          label: TEXT_BOX_STYLES.auto,
+          type: 'checkbox',
+          checked: settings.textBoxStyle === 'auto',
+          click: () => applySettings({ textBoxStyle: 'auto' }),
+        },
+        {
+          label: 'Side text box',
+          submenu: [
+            {
+              label: TEXT_BOX_STYLES.scroll,
+              type: 'checkbox',
+              checked: settings.textBoxStyle === 'scroll',
+              click: () => applySettings({ textBoxStyle: 'scroll' }),
+            },
+          ],
+        },
+        {
+          label: TEXT_BOX_STYLES.bubble,
+          type: 'checkbox',
+          checked: settings.textBoxStyle === 'bubble',
+          click: () => applySettings({ textBoxStyle: 'bubble' }),
+        },
+      ],
     },
     {
       label: 'Size',
