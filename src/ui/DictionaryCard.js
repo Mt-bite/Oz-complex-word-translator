@@ -8,7 +8,7 @@ import bannerFeather from '../../assets/ui/oz-banner-feather.png?inline';
 const MARGIN_PX = 10;
 const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
-const SCROLL_GAP_PX = 34;
+const SCROLL_GAP_PX = -28;
 const SCROLL_PAD_X = 8;
 const SCROLL_PAD_TOP = 8;
 const SCROLL_PAD_BOTTOM = 8;
