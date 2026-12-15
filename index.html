@@ -210,7 +210,7 @@
         z-index: 0;
         pointer-events: none;
       }
-      .oz-bubble--scroll {
+      .oz-bubble.oz-bubble--scroll {
         width: 560px;
         min-width: 560px;
         max-width: 560px;
@@ -220,6 +220,12 @@
         background: transparent;
         box-shadow: none;
         color: #3c2659;
+      }
+      .oz-bubble.oz-bubble--scroll.loading {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 72px 118px 34px 122px;
       }
       .oz-bubble--scroll .oz-scroll__frame {
         display: block;
