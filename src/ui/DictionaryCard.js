@@ -96,6 +96,15 @@ export class DictionaryCard {
     return this.el.contains(node);
   }
 
+  /** True when the pointer is over an interactive card control rather than decorative backdrop. */
+  isInteractiveTarget(node) {
+    return (
+      this.closeBtn.contains(node) ||
+      this.footerEl.contains(node) ||
+      (this.expanded && this.extraEl.contains(node))
+    );
+  }
+
   /** Switches card theme between the ornate Oz scroll and white speech bubble. */
   setTheme(themeOrMob) {
     const next = themeOrMob === 'scroll' || themeOrMob === 'raven' ? 'scroll' : 'bubble';

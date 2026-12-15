@@ -18,6 +18,7 @@ export class PointerDirector {
     this.menu = menu;
     this.card = card;
     this.pointer = null;
+    this.pointerTarget = null;
     this.over = false;
     this.press = null;
     this.drag = null;
@@ -46,11 +47,16 @@ export class PointerDirector {
     const c = this.character;
     const { scale } = c.placement;
     const { halfWidth, height } = c.mob;
-    return Math.abs(w.x - c.loco.x) < halfWidth * scale && w.h > c.lift && w.h < c.lift + height * scale;
+    return (
+      Math.abs(w.x - c.loco.x) < (halfWidth + 0.25) * scale &&
+      w.h > c.lift - 0.1 * scale &&
+      w.h < c.lift + (height + 0.3) * scale
+    );
   }
 
   #move(e) {
     this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
+    this.pointerTarget = e.target;
     const w = this.#world(e.clientX, e.clientY);
     if (this.press && !this.drag && Math.hypot(e.clientX - this.press.px, e.clientY - this.press.py) > DRAG_THRESHOLD_PX) this.#startDrag(w);
     if (this.drag) {
@@ -86,12 +92,14 @@ export class PointerDirector {
       if (!menu.contains(e.target)) menu.close();
       return;
     }
-    if (this.card?.isOpen && this.card.contains(e.target)) return;
+    if (this.card?.isOpen && this.card.isInteractiveTarget(e.target)) return;
+    const hitsPet = this.#hits(this.#world(e.clientX, e.clientY));
+    if (this.card?.isOpen && this.card.contains(e.target) && !hitsPet) return;
     if (e.button === 2) {
-      if (this.over && !this.drag) this.menu?.open(e.clientX, e.clientY);
+      if (hitsPet && !this.drag) this.menu?.open(e.clientX, e.clientY);
       return;
     }
-    if (e.button !== 0 || !this.over) return;
+    if (e.button !== 0 || !hitsPet) return;
     this.press = { px: e.clientX, py: e.clientY };
   }
 
@@ -135,13 +143,14 @@ export class PointerDirector {
     const c = this.character;
     const w = this.pointer ? this.#world(this.pointer.x, this.pointer.y) : null;
 
-    const hitsPet = !!w && this.#hits(w);
+    const overInteractiveCard = !!(this.card?.isOpen && this.pointerTarget && this.card.isInteractiveTarget(this.pointerTarget));
+    const hitsPet = !overInteractiveCard && !!w && this.#hits(w);
     const over = !!this.drag || !!this.menu?.isOpen || !!this.card?.isHovered || hitsPet;
     if (over !== this.over) {
       this.over = over;
       this.host?.setPointerOver(over);
     }
-    document.body.classList.toggle('grab', !!this.drag || (!this.card?.isHovered && !this.menu?.isOpen && hitsPet));
+    document.body.classList.toggle('grab', !!this.drag || (!this.menu?.isOpen && hitsPet));
 
     if (this.drag) {
       const d = this.drag;
