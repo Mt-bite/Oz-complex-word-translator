@@ -32,6 +32,7 @@ export class DictionaryCard {
   constructor({ parent = document.body, onClose = null } = {}) {
     this.onClose = onClose;
     this.theme = 'bubble';
+    this.sideAnchor = null;
     this.isOpen = false;
     this.isHovered = false;
     this.expanded = false;
@@ -110,8 +111,14 @@ export class DictionaryCard {
     const next = themeOrMob === 'scroll' || themeOrMob === 'raven' ? 'scroll' : 'bubble';
     if (this.theme === next) return;
     this.theme = next;
+    if (next !== 'scroll') this.sideAnchor = null;
     this.el.classList.toggle('oz-bubble--scroll', next === 'scroll');
     this.#syncScrollMode();
+  }
+
+  /** Sets the selected-text band `{ side: 'above' | 'below', top, bottom }` so the scroll never covers it. */
+  setSideAnchor(anchor) {
+    this.sideAnchor = anchor ?? null;
   }
 
   showLoading() {
@@ -291,8 +298,15 @@ export class DictionaryCard {
       maxX = vw - w - MARGIN_PX;
     }
 
-    const minY = this.theme === 'scroll' ? SCROLL_PAD_TOP : MARGIN_PX;
-    const maxY = vh - h - (this.theme === 'scroll' ? SCROLL_PAD_BOTTOM : MARGIN_PX);
+    let minY = this.theme === 'scroll' ? SCROLL_PAD_TOP : MARGIN_PX;
+    let maxY = vh - h - (this.theme === 'scroll' ? SCROLL_PAD_BOTTOM : MARGIN_PX);
+    if (this.theme === 'scroll' && this.sideAnchor) {
+      if (this.sideAnchor.side === 'below' && ozY >= this.sideAnchor.bottom) {
+        minY = Math.max(minY, Math.min(maxY, this.sideAnchor.bottom + 10));
+      } else if (this.sideAnchor.side === 'above' && ozY <= this.sideAnchor.top) {
+        maxY = Math.min(maxY, Math.max(minY, this.sideAnchor.top - h - 10));
+      }
+    }
     this.el.classList.toggle('oz-bubble--right', placeRight);
     const x = Math.max(minX, Math.min(rawX, maxX));
     const y = Math.max(minY, Math.min(rawY, maxY));
@@ -305,6 +319,7 @@ export class DictionaryCard {
     this.isOpen = false;
     this.isHovered = false;
     this.expanded = false;
+    this.sideAnchor = null;
     this.el.classList.remove('open', 'loading', 'oz-bubble--right', 'oz-bubble--unfurled');
     this.extraEl.classList.remove('open');
     this.onClose?.();

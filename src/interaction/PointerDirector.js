@@ -105,6 +105,7 @@ export class PointerDirector {
 
   #startDrag(w) {
     const c = this.character;
+    this.card?.setSideAnchor(null);
     this.drag = { offsetX: w.x - c.loco.x, offsetH: w.h - c.lift, x: c.loco.x, h: c.lift, t: performance.now(), history: [] };
     c.carry = { vx: 0 };
     c.trigger('carried', {}, true);

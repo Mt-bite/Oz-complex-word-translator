@@ -117,12 +117,29 @@ host?.onDictionary((msg) => {
     let targetX;
     let desiredLift;
     if (isSideTextBox(cardTheme)) {
-      // Side text box category: hover above the selected word so neither pet nor banner covers the text.
+      // Side text box category: hover above the selected word so neither pet nor banner covers the text,
+      // or below it when the selected text is near the top of the screen.
       const floorY = screen.floorY(scale);
       const bodyGap = Math.max(24, 96 - 0.68 * settings.petSize);
+      const textTop = msg.anchor.y;
+      const textBottom = Number.isFinite(msg.anchor.bottom) && msg.anchor.bottom > textTop
+        ? msg.anchor.bottom
+        : textTop + 20;
+      const neededAbove = Math.max(200, 24 + bodyGap + 1.22 * settings.petSize);
+      const placeBelow = textTop < neededAbove;
       targetX = Math.max(minX, Math.min(maxX, anchorX));
-      desiredLift = screen.heightAboveFloor(msg.anchor.y - bodyGap, floorY);
+      if (placeBelow) {
+        character.mob.joints.head.getWorldPosition(_headPos);
+        const headOffsetPx = Math.max(0, (_headPos.y - character.mob.root.position.y) * screen.pixelsPerUnit);
+        const petRootBelowY = textBottom + 12 + Math.max(85 + headOffsetPx, 1.22 * settings.petSize);
+        desiredLift = screen.heightAboveFloor(petRootBelowY, floorY);
+        card.setSideAnchor({ side: 'below', top: textTop, bottom: textBottom });
+      } else {
+        desiredLift = screen.heightAboveFloor(textTop - bodyGap, floorY);
+        card.setSideAnchor({ side: 'above', top: textTop, bottom: textBottom });
+      }
     } else {
+      card.setSideAnchor(null);
       const offsetX = anchorX > maxX - 1.4 * scale ? -1.1 * scale : 1.1 * scale;
       targetX = Math.max(minX, Math.min(maxX, anchorX + offsetX));
       desiredLift = (screenH - msg.anchor.y - 40) / screen.pixelsPerUnit - character.mob.height * scale * 0.7;

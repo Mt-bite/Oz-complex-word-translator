@@ -154,25 +154,26 @@ public static class OzSelectionMonitor {
       string selected = null;
       int outX = cursorX;
       int outY = cursorY;
+      int outBottom = cursorY;
 
       AutomationElement el = null;
       try { el = AutomationElement.FocusedElement; } catch {}
-      if (!ReadFromElement(el, ref selected, ref outX, ref outY)) {
+      if (!ReadFromElement(el, ref selected, ref outX, ref outY, ref outBottom)) {
         AutomationElement ptEl = null;
         try { ptEl = AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY)); } catch {}
         if (ptEl != null && ptEl != el) {
-          ReadFromElement(ptEl, ref selected, ref outX, ref outY);
+          ReadFromElement(ptEl, ref selected, ref outX, ref outY, ref outBottom);
         }
       }
 
       if (string.IsNullOrWhiteSpace(selected)) return;
-      EmitJson(selected, outX, outY);
+      EmitJson(selected, outX, outY, outBottom);
     } catch {
       // Ignore transient UIA failures from closing windows or non-UIA controls.
     }
   }
 
-  private static bool ReadFromElement(AutomationElement el, ref string selected, ref int outX, ref int outY) {
+  private static bool ReadFromElement(AutomationElement el, ref string selected, ref int outX, ref int outY, ref int outBottom) {
     if (el == null) return false;
     try {
       if (_ignorePid > 0 && el.Current.ProcessId == _ignorePid) return false;
@@ -188,9 +189,25 @@ public static class OzSelectionMonitor {
       selected = txt;
       try {
         Rect[] rects = ranges[0].GetBoundingRectangles();
-        if (rects != null && rects.Length > 0 && !rects[0].IsEmpty && rects[0].Width > 0) {
-          outX = (int)Math.Round(rects[0].Left + rects[0].Width / 2.0);
-          outY = (int)Math.Round(rects[0].Top);
+        if (rects != null && rects.Length > 0) {
+          bool hasRect = false;
+          double minTop = double.MaxValue;
+          double maxBottom = double.MinValue;
+          double centerX = outX;
+          foreach (Rect r in rects) {
+            if (r.IsEmpty || r.Width <= 0) continue;
+            if (!hasRect) {
+              centerX = r.Left + r.Width / 2.0;
+              hasRect = true;
+            }
+            if (r.Top < minTop) minTop = r.Top;
+            if (r.Bottom > maxBottom) maxBottom = r.Bottom;
+          }
+          if (hasRect) {
+            outX = (int)Math.Round(centerX);
+            outY = (int)Math.Round(minTop);
+            outBottom = (int)Math.Round(maxBottom);
+          }
         }
       } catch {}
       return true;
@@ -217,8 +234,8 @@ public static class OzSelectionMonitor {
     return sb.ToString();
   }
 
-  private static void EmitJson(string text, int x, int y) {
-    string line = "{\"text\":\"" + EscapeJson(text) + "\",\"x\":" + x + ",\"y\":" + y + "}";
+  private static void EmitJson(string text, int x, int y, int bottom) {
+    string line = "{\"text\":\"" + EscapeJson(text) + "\",\"x\":" + x + ",\"y\":" + y + ",\"bottom\":" + bottom + "}";
     lock (_outLock) {
       Console.Out.WriteLine(line);
       Console.Out.Flush();

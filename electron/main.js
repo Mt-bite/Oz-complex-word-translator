@@ -90,11 +90,16 @@ function syncWatcher() {
   else watcher.stop();
 }
 
-async function handleSelection({ word, x, y }) {
+async function handleSelection({ word, x, y, bottom }) {
   if (!win || !settings.autoExplain) return;
   const { workArea } = screen.getPrimaryDisplay();
   const dip = screen.screenToDipPoint({ x, y });
-  const anchor = { x: dip.x - workArea.x, y: dip.y - workArea.y };
+  const dipBottom = screen.screenToDipPoint({ x, y: bottom ?? y });
+  const anchor = {
+    x: dip.x - workArea.x,
+    y: dip.y - workArea.y,
+    bottom: dipBottom.y - workArea.y,
+  };
 
   const requestId = ++lookupSeq;
   send('dictionary', { phase: 'loading', requestId, word, anchor });

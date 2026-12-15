@@ -34,10 +34,12 @@ export function createSelectionWatcher({ ignorePid = process.pid, onSelection } 
     lastWord = word;
     lastAt = now;
 
+    const y = Number.isFinite(data.y) ? data.y : 0;
     onSelection?.({
       word,
       x: Number.isFinite(data.x) ? data.x : 0,
-      y: Number.isFinite(data.y) ? data.y : 0,
+      y,
+      bottom: Number.isFinite(data.bottom) ? data.bottom : y,
     });
   }
 
