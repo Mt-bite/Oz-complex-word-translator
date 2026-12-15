@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 
 $code = @'
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -60,6 +61,75 @@ public static class OzSelectionMonitor {
 
   [DllImport("user32.dll")]
   private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+  [DllImport("user32.dll", CharSet = CharSet.Auto)]
+  private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+  [DllImport("user32.dll")]
+  private static extern short GetAsyncKeyState(int vKey);
+
+  [DllImport("user32.dll")]
+  private static extern uint GetClipboardSequenceNumber();
+
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+  private const uint INPUT_KEYBOARD = 1;
+  private const uint KEYEVENTF_KEYUP = 0x0002;
+  private const ushort VK_SHIFT = 0x10;
+  private const ushort VK_CONTROL = 0x11;
+  private const ushort VK_MENU = 0x12;
+  private const ushort VK_LWIN = 0x5B;
+  private const ushort VK_RWIN = 0x5C;
+  private const ushort VK_C = 0x43;
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct MOUSEINPUT {
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct KEYBDINPUT {
+    public ushort wVk;
+    public ushort wScan;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct HARDWAREINPUT {
+    public uint uMsg;
+    public ushort wParamL;
+    public ushort wParamH;
+  }
+
+  [StructLayout(LayoutKind.Explicit)]
+  private struct InputUnion {
+    [FieldOffset(0)] public MOUSEINPUT mi;
+    [FieldOffset(0)] public KEYBDINPUT ki;
+    [FieldOffset(0)] public HARDWAREINPUT hi;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct INPUT {
+    public uint type;
+    public InputUnion u;
+  }
+
+  private static readonly HashSet<string> _copyBlockedProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+    "windowsterminal", "wt", "cmd", "powershell", "pwsh", "conhost", "mintty",
+    "alacritty", "wezterm-gui", "kitty", "hyper", "putty", "blender", "explorer"
+  };
+
+  private static readonly HashSet<string> _copyBlockedClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+    "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"
+  };
 
   private static LowLevelMouseProc _proc;
   private static IntPtr _hookId = IntPtr.Zero;
@@ -122,6 +192,8 @@ public static class OzSelectionMonitor {
           bool isDoubleClick = elapsedMs <= GetDoubleClickTime() && dblDist <= 8.0;
           bool isDrag = _hasDown && dragDist >= 6.0;
 
+          int downX = _hasDown ? _downX : x;
+          int downY = _hasDown ? _downY : y;
           _hasDown = false;
           _lastUpTicks = nowTicks;
           _lastUpX = x;
@@ -129,7 +201,7 @@ public static class OzSelectionMonitor {
 
           if (isDrag || isDoubleClick) {
             int seq = Interlocked.Increment(ref _seq);
-            ThreadPool.QueueUserWorkItem(_ => TryReadSelection(seq, x, y));
+            ThreadPool.QueueUserWorkItem(_ => TryReadSelection(seq, x, y, downX, downY));
           }
         }
       }
@@ -137,18 +209,140 @@ public static class OzSelectionMonitor {
     return CallNextHookEx(_hookId, nCode, wParam, lParam);
   }
 
-  private static void TryReadSelection(int seq, int cursorX, int cursorY) {
+  private static bool IsPointOnIgnoredProcess(int x, int y) {
+    if (_ignorePid <= 0) return false;
     try {
-      Thread.Sleep(45);
+      AutomationElement ptEl = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+      if (ptEl != null && ptEl.Current.ProcessId == _ignorePid) return true;
+    } catch {}
+    return false;
+  }
+
+  private static bool TryReadUiaSelection(int cursorX, int cursorY, int downX, int downY, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+    AutomationElement ptEl = null;
+    try { ptEl = AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY)); } catch {}
+    if (ReadFromElementOrAncestors(ptEl, ref selected, ref outX, ref outY, ref outBottom)) return true;
+
+    if (downX != cursorX || downY != cursorY) {
+      AutomationElement downEl = null;
+      try { downEl = AutomationElement.FromPoint(new System.Windows.Point(downX, downY)); } catch {}
+      if (downEl != null && downEl != ptEl && ReadFromElementOrAncestors(downEl, ref selected, ref outX, ref outY, ref outBottom)) {
+        return true;
+      }
+    }
+
+    AutomationElement el = null;
+    try { el = AutomationElement.FocusedElement; } catch {}
+    if (el != null && el != ptEl && ReadFromElementOrAncestors(el, ref selected, ref outX, ref outY, ref outBottom)) {
+      return true;
+    }
+
+    return ReadFromForegroundDocuments(cursorX, cursorY, ref selected, ref outX, ref outY, ref outBottom);
+  }
+
+  private static bool IsModifierHeld() {
+    int[] keys = { VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN };
+    foreach (int vk in keys) {
+      if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+    }
+    return false;
+  }
+
+  private static bool CanUseCopyFallback(IntPtr fg, uint fgPid) {
+    if (fg == IntPtr.Zero || fgPid == 0) return false;
+    if (_ignorePid > 0 && (int)fgPid == _ignorePid) return false;
+    if (IsModifierHeld()) return false;
+    StringBuilder cls = new StringBuilder(64);
+    if (GetClassName(fg, cls, cls.Capacity) > 0 && _copyBlockedClasses.Contains(cls.ToString())) return false;
+    try {
+      using (Process p = Process.GetProcessById((int)fgPid)) {
+        if (_copyBlockedProcs.Contains(p.ProcessName)) return false;
+      }
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  private static string TryReadViaClipboardCopy(int seq, IntPtr fg, uint fgPid) {
+    if (!CanUseCopyFallback(fg, fgPid)) return null;
+    string copied = null;
+    Thread sta = new Thread(() => {
+      try {
+        if (seq != Volatile.Read(ref _seq)) return;
+        if (Clipboard.ContainsFileDropList() || Clipboard.ContainsImage()) return;
+
+        bool hadText = Clipboard.ContainsText(TextDataFormat.UnicodeText);
+        string prevText = null;
+        if (hadText) {
+          try { prevText = Clipboard.GetText(TextDataFormat.UnicodeText); } catch { return; }
+        }
+
+        uint seqBefore = GetClipboardSequenceNumber();
+        INPUT[] inputs = new INPUT[4];
+        inputs[0].type = INPUT_KEYBOARD;
+        inputs[0].u.ki.wVk = VK_CONTROL;
+        inputs[1].type = INPUT_KEYBOARD;
+        inputs[1].u.ki.wVk = VK_C;
+        inputs[2].type = INPUT_KEYBOARD;
+        inputs[2].u.ki.wVk = VK_C;
+        inputs[2].u.ki.dwFlags = KEYEVENTF_KEYUP;
+        inputs[3].type = INPUT_KEYBOARD;
+        inputs[3].u.ki.wVk = VK_CONTROL;
+        inputs[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
+
+        if (SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT))) != 4) return;
+
+        bool changed = false;
+        for (int i = 0; i < 12; i++) {
+          Thread.Sleep(10);
+          if (GetClipboardSequenceNumber() != seqBefore) {
+            changed = true;
+            break;
+          }
+        }
+        if (!changed) return;
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+          try {
+            if (Clipboard.ContainsText(TextDataFormat.UnicodeText)) {
+              copied = Clipboard.GetText(TextDataFormat.UnicodeText);
+            }
+            break;
+          } catch {
+            Thread.Sleep(8);
+          }
+        }
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+          try {
+            if (hadText && prevText != null) Clipboard.SetText(prevText, TextDataFormat.UnicodeText);
+            else Clipboard.Clear();
+            break;
+          } catch {
+            Thread.Sleep(8);
+          }
+        }
+      } catch {}
+    });
+    sta.SetApartmentState(ApartmentState.STA);
+    sta.IsBackground = true;
+    sta.Start();
+    sta.Join(400);
+    return copied;
+  }
+
+  private static void TryReadSelection(int seq, int cursorX, int cursorY, int downX, int downY) {
+    try {
+      if (IsPointOnIgnoredProcess(downX, downY) || IsPointOnIgnoredProcess(cursorX, cursorY)) return;
+      Thread.Sleep(75);
       if (seq != Volatile.Read(ref _seq)) return;
 
-      if (_ignorePid > 0) {
-        IntPtr fg = GetForegroundWindow();
-        if (fg != IntPtr.Zero) {
-          uint fgPid;
-          GetWindowThreadProcessId(fg, out fgPid);
-          if ((int)fgPid == _ignorePid) return;
-        }
+      IntPtr fg = GetForegroundWindow();
+      uint fgPid = 0;
+      if (fg != IntPtr.Zero) {
+        GetWindowThreadProcessId(fg, out fgPid);
+        if (_ignorePid > 0 && (int)fgPid == _ignorePid) return;
       }
 
       string selected = null;
@@ -156,21 +350,80 @@ public static class OzSelectionMonitor {
       int outY = cursorY;
       int outBottom = cursorY;
 
-      AutomationElement el = null;
-      try { el = AutomationElement.FocusedElement; } catch {}
-      if (!ReadFromElement(el, ref selected, ref outX, ref outY, ref outBottom)) {
-        AutomationElement ptEl = null;
-        try { ptEl = AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY)); } catch {}
-        if (ptEl != null && ptEl != el) {
-          ReadFromElement(ptEl, ref selected, ref outX, ref outY, ref outBottom);
+      bool found = TryReadUiaSelection(cursorX, cursorY, downX, downY, ref selected, ref outX, ref outY, ref outBottom);
+
+      if (!found) {
+        Thread.Sleep(45);
+        if (seq != Volatile.Read(ref _seq)) return;
+        found = TryReadUiaSelection(cursorX, cursorY, downX, downY, ref selected, ref outX, ref outY, ref outBottom);
+      }
+
+      if (!found) {
+        string clip = TryReadViaClipboardCopy(seq, fg, fgPid);
+        if (!string.IsNullOrWhiteSpace(clip)) {
+          selected = clip;
+          outX = (downX + cursorX) / 2;
+          int minY = Math.Min(downY, cursorY);
+          int maxY = Math.Max(downY, cursorY);
+          outY = minY - 12;
+          outBottom = maxY + 12;
+          found = true;
         }
       }
 
-      if (string.IsNullOrWhiteSpace(selected)) return;
+      if (!found || string.IsNullOrWhiteSpace(selected)) return;
       EmitJson(selected, outX, outY, outBottom);
     } catch {
       // Ignore transient UIA failures from closing windows or non-UIA controls.
     }
+  }
+
+  private static bool ReadFromElementOrAncestors(AutomationElement start, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+    if (start == null) return false;
+    AutomationElement cur = start;
+    for (int depth = 0; depth < 40 && cur != null; depth++) {
+      try {
+        if (Automation.Compare(cur, AutomationElement.RootElement)) break;
+        if (_ignorePid > 0 && cur.Current.ProcessId == _ignorePid) return false;
+      } catch {
+        break;
+      }
+      if (ReadFromElement(cur, ref selected, ref outX, ref outY, ref outBottom)) return true;
+      try {
+        cur = TreeWalker.RawViewWalker.GetParent(cur);
+      } catch {
+        break;
+      }
+    }
+    return false;
+  }
+
+  private static bool ReadFromForegroundDocuments(int cursorX, int cursorY, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero) return false;
+    AutomationElement root = null;
+    try { root = AutomationElement.FromHandle(fg); } catch {}
+    if (root == null) return false;
+    try {
+      if (_ignorePid > 0 && root.Current.ProcessId == _ignorePid) return false;
+      Condition cond = new OrCondition(
+        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Pane),
+        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)
+      );
+      AutomationElementCollection docs = root.FindAll(TreeScope.Descendants, cond);
+      if (docs == null) return false;
+      System.Windows.Point pt = new System.Windows.Point(cursorX, cursorY);
+      foreach (AutomationElement doc in docs) {
+        try {
+          if (doc.Current.IsOffscreen) continue;
+          Rect rect = doc.Current.BoundingRectangle;
+          if (!rect.IsEmpty && !rect.Contains(pt)) continue;
+        } catch {}
+        if (ReadFromElement(doc, ref selected, ref outX, ref outY, ref outBottom)) return true;
+      }
+    } catch {}
+    return false;
   }
 
   private static bool ReadFromElement(AutomationElement el, ref string selected, ref int outX, ref int outY, ref int outBottom) {
@@ -183,19 +436,30 @@ public static class OzSelectionMonitor {
       if (tp == null) return false;
       TextPatternRange[] ranges = tp.GetSelection();
       if (ranges == null || ranges.Length == 0) return false;
-      string txt = ranges[0].GetText(120);
-      if (string.IsNullOrWhiteSpace(txt)) return false;
+      TextPatternRange picked = null;
+      string txt = null;
+      foreach (TextPatternRange range in ranges) {
+        if (range == null) continue;
+        string candidate = range.GetText(120);
+        if (!string.IsNullOrWhiteSpace(candidate)) {
+          picked = range;
+          txt = candidate;
+          break;
+        }
+      }
+      if (picked == null || string.IsNullOrWhiteSpace(txt)) return false;
 
       selected = txt;
       try {
-        Rect[] rects = ranges[0].GetBoundingRectangles();
+        Rect[] rects = picked.GetBoundingRectangles();
         if (rects != null && rects.Length > 0) {
           bool hasRect = false;
           double minTop = double.MaxValue;
           double maxBottom = double.MinValue;
           double centerX = outX;
           foreach (Rect r in rects) {
-            if (r.IsEmpty || r.Width <= 0) continue;
+            if (r.IsEmpty || r.Width <= 1 || r.Height <= 1) continue;
+            if (r.Left < -8000 || r.Top < -8000 || r.Left > 16000 || r.Top > 16000) continue;
             if (!hasRect) {
               centerX = r.Left + r.Width / 2.0;
               hasRect = true;

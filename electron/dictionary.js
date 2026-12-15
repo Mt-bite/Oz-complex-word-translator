@@ -9,9 +9,10 @@ const cache = new Map();
  */
 export function normalizeWord(raw) {
   if (typeof raw !== 'string') return null;
-  if (/[\r\n]/.test(raw)) return null;
+  const cleaned = raw.replace(/[\u200B-\u200D\uFEFF\uFFFC]/g, '').trim();
+  if (!cleaned || /[\r\n]/.test(cleaned)) return null;
 
-  let text = raw.trim().replace(/^[\s.,;:!?"'()[\]{}<>—–-]+|[\s.,;:!?"'()[\]{}<>—–-]+$/g, '');
+  let text = cleaned.replace(/^[\s.,;:!?"'()[\]{}<>—–\-‘’“”]+|[\s.,;:!?"'()[\]{}<>—–\-‘’“”]+$/g, '');
   text = text.replace(/\s+/g, ' ');
   if (!text || text.length > 40) return null;
   if (/https?:\/\/|www\.|[\\/@#$%^&*=+`~|]/i.test(text)) return null;

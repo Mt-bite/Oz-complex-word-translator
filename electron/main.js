@@ -17,6 +17,8 @@ let beeState = 'boot';
 let idleSleeping = false;
 let lookupSeq = 0;
 let watcher = null;
+let pointerOver = false;
+let lastPointerOverAt = 0;
 
 if (!app.requestSingleInstanceLock()) {
   console.log('Minecraft Mob is already running (check the menu bar). Quitting this copy.');
@@ -92,6 +94,7 @@ function syncWatcher() {
 
 async function handleSelection({ word, x, y, bottom }) {
   if (!win || !settings.autoExplain) return;
+  if (pointerOver || Date.now() - lastPointerOverAt < 180) return;
   const { workArea } = screen.getPrimaryDisplay();
   const dip = screen.screenToDipPoint({ x, y });
   const dipBottom = screen.screenToDipPoint({ x, y: bottom ?? y });
@@ -189,7 +192,11 @@ function pollIdle() {
 
 ipcMain.handle('settings:get', () => settings);
 ipcMain.on('settings:set', (_e, patch) => applySettings(patch));
-ipcMain.on('pointer:over', (_e, over) => win?.setIgnoreMouseEvents(!over, { forward: true }));
+ipcMain.on('pointer:over', (_e, over) => {
+  pointerOver = Boolean(over);
+  lastPointerOverAt = Date.now();
+  win?.setIgnoreMouseEvents(!over, { forward: true });
+});
 ipcMain.on('state', (_e, name) => {
   if (ASLEEP.has(name) !== ASLEEP.has(beeState)) {
     beeState = name;
