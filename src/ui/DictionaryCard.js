@@ -2,15 +2,17 @@ import bannerClean from '../../assets/ui/oz-banner-clean.png?inline';
 import bannerTop from '../../assets/ui/oz-banner-top.png?inline';
 import bannerMid from '../../assets/ui/oz-banner-mid.png?inline';
 import bannerBot from '../../assets/ui/oz-banner-bot.png?inline';
+import bannerFeather from '../../assets/ui/oz-banner-feather.png?inline';
 
 const MARGIN_PX = 10;
 const TAIL_OFFSET_X = 16;
 const TAIL_OFFSET_Y = 18;
-const SCROLL_GAP_PX = 10;
-const SCROLL_PAD_X = 6;
-const SCROLL_PAD_TOP = 6;
-const SCROLL_PAD_BOTTOM = 6;
+const SCROLL_GAP_PX = 80;
+const SCROLL_PAD_X = 8;
+const SCROLL_PAD_TOP = 8;
+const SCROLL_PAD_BOTTOM = 8;
 const SCROLL_ANCHOR_Y = 0.55;
+const SCROLL_UNFURL_THRESHOLD_PX = 154;
 
 /**
  * Floating speech bubble (or ornate parchment scroll for Oz/raven) anchored near the pet's head.
@@ -35,6 +37,7 @@ export class DictionaryCard {
           <img class="oz-scroll__slice oz-scroll__slice--top" src="${bannerTop}" alt="" draggable="false" />
           <div class="oz-scroll__slice oz-scroll__slice--mid" style="background-image:url('${bannerMid}')"></div>
           <img class="oz-scroll__slice oz-scroll__slice--bot" src="${bannerBot}" alt="" draggable="false" />
+          <img class="oz-scroll__feather" src="${bannerFeather}" alt="" draggable="false" />
         </div>
       </div>
       <button type="button" class="oz-bubble__close" aria-label="Close">×</button>
@@ -76,6 +79,7 @@ export class DictionaryCard {
   setTheme(mobName) {
     this.theme = mobName === 'raven' ? 'scroll' : 'bubble';
     this.el.classList.toggle('oz-bubble--scroll', this.theme === 'scroll');
+    this.#syncScrollMode();
   }
 
   showLoading() {
@@ -141,7 +145,8 @@ export class DictionaryCard {
       return;
     }
     const check = () => {
-      const unfurled = this.expanded || this.el.scrollHeight > 136;
+      this.el.classList.remove('oz-bubble--unfurled');
+      const unfurled = this.expanded || this.el.scrollHeight > SCROLL_UNFURL_THRESHOLD_PX;
       this.el.classList.toggle('oz-bubble--unfurled', unfurled);
     };
     check();

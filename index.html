@@ -209,11 +209,11 @@
         pointer-events: none;
       }
       .oz-bubble--scroll {
-        width: 500px;
-        min-width: 500px;
-        max-width: 500px;
-        min-height: 132px;
-        padding: 62px 98px 34px 76px;
+        width: 560px;
+        min-width: 560px;
+        max-width: 560px;
+        min-height: 148px;
+        padding: 72px 118px 34px 122px;
         border-radius: 0;
         background: transparent;
         box-shadow: none;
@@ -233,6 +233,7 @@
       }
       .oz-scroll__slices {
         display: none;
+        position: relative;
         flex-direction: column;
         width: 100%;
         height: 100%;
@@ -245,8 +246,9 @@
       }
       .oz-scroll__slice--top {
         width: 100%;
-        height: 62.5px;
+        height: 73.83px;
         flex: 0 0 auto;
+        margin-bottom: -0.5px;
         display: block;
       }
       .oz-scroll__slice--mid {
@@ -257,8 +259,18 @@
       }
       .oz-scroll__slice--bot {
         width: 100%;
-        height: 31.25px;
+        height: 38.28px;
         flex: 0 0 auto;
+        margin-top: -0.5px;
+        display: block;
+      }
+      .oz-scroll__feather {
+        position: absolute;
+        right: 48.13px;
+        bottom: 29px;
+        width: 43.75px;
+        height: 54.69px;
+        pointer-events: none;
         display: block;
       }
       .oz-bubble--scroll .oz-bubble__text,
@@ -268,13 +280,16 @@
         z-index: 2;
       }
       .oz-bubble--scroll .oz-bubble__text {
-        font: italic 700 14.5px/1.4 Georgia, 'Times New Roman', serif;
+        font: italic 700 13.5px/1.38 Georgia, 'Times New Roman', serif;
         color: #3c2659;
         text-align: center;
       }
       .oz-bubble--scroll.loading .oz-bubble__text {
         color: #5a437a;
         font-weight: 700;
+      }
+      .oz-bubble--scroll .oz-bubble__footer {
+        margin-top: 3px;
       }
       .oz-bubble--scroll .oz-bubble__extra {
         border-top: 1px solid rgba(178, 146, 86, 0.45);
@@ -296,8 +311,8 @@
         font-weight: 700;
       }
       .oz-bubble--scroll .oz-bubble__close {
-        top: 56px;
-        right: 78px;
+        top: 64px;
+        right: 92px;
         z-index: 4;
         color: #7a6094;
       }
