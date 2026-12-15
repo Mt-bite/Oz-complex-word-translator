@@ -96,10 +96,12 @@ export class DictionaryCard {
     return this.el.contains(node);
   }
 
-  /** Switches card theme: ornate parchment scroll for raven (Oz), comic bubble otherwise. */
-  setTheme(mobName) {
-    this.theme = mobName === 'raven' ? 'scroll' : 'bubble';
-    this.el.classList.toggle('oz-bubble--scroll', this.theme === 'scroll');
+  /** Switches card theme between the ornate Oz scroll and white speech bubble. */
+  setTheme(themeOrMob) {
+    const next = themeOrMob === 'scroll' || themeOrMob === 'raven' ? 'scroll' : 'bubble';
+    if (this.theme === next) return;
+    this.theme = next;
+    this.el.classList.toggle('oz-bubble--scroll', next === 'scroll');
     this.#syncScrollMode();
   }
 

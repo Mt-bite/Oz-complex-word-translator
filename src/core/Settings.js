@@ -7,6 +7,7 @@ export const DEFAULTS = {
   idleSleepMin: 5,
   openAtLogin: false,
   autoExplain: true,
+  textBoxStyle: 'auto',
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';

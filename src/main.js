@@ -16,7 +16,13 @@ const { settings, save } = await connectSettings();
 const stage = new Stage(document.getElementById('app'));
 const screen = new ScreenSpace(stage);
 
+function resolveCardTheme(mob, style) {
+  if (style === 'scroll' || style === 'bubble') return style;
+  return mob === 'raven' ? 'scroll' : 'bubble';
+}
+
 let mobName = MOBS[settings.mob] ? settings.mob : 'bee';
+let cardTheme = resolveCardTheme(mobName, settings.textBoxStyle);
 const character = new Character({ mob: createMob(mobName), scene: stage.scene, settings });
 stage.scene.add(character.mob.root);
 const menu = new MobMenu({ settings, save });
@@ -26,7 +32,7 @@ const card = new DictionaryCard({
     character.restLift = 0;
   },
 });
-card.setTheme(mobName);
+card.setTheme(cardTheme);
 const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu, card });
 
 /** Swap the pet's body in place; the character keeps its position, mood and state. */
@@ -39,7 +45,8 @@ function applyMob(name) {
   stage.scene.add(next.root);
   character.setMob(next);
   mobName = name;
-  card.setTheme(name);
+  cardTheme = resolveCardTheme(name, settings.textBoxStyle);
+  card.setTheme(cardTheme);
   character.trigger('idle', {}, true);
 }
 
@@ -66,6 +73,11 @@ function headScreenPos() {
 
 const loop = new Loop((dt, t) => {
   if (settings.mob !== mobName) applyMob(settings.mob);
+  const nextTheme = resolveCardTheme(mobName, settings.textBoxStyle);
+  if (nextTheme !== cardTheme) {
+    cardTheme = nextTheme;
+    card.setTheme(cardTheme);
+  }
   updatePlacement();
   director.update(dt);
   character.update(dt, t);

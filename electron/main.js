@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
-import { MOBS, SIZES, loadSettings, saveSettings } from './settings.js';
+import { MOBS, SIZES, TEXT_BOX_STYLES, loadSettings, saveSettings } from './settings.js';
 import { lookupWord } from './dictionary.js';
 import { createSelectionWatcher } from './selectionWatcher.js';
 
@@ -127,6 +127,10 @@ function buildTray() {
     {
       label: 'Mob',
       submenu: Object.entries(MOBS).map(([key, label]) => radio(label, 'mob', key)),
+    },
+    {
+      label: 'Text box',
+      submenu: Object.entries(TEXT_BOX_STYLES).map(([key, label]) => radio(label, 'textBoxStyle', key)),
     },
     {
       label: 'Size',
