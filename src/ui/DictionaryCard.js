@@ -2,6 +2,7 @@ import bannerClean from '../../assets/ui/oz-banner-clean.png?inline';
 import bannerTop from '../../assets/ui/oz-banner-top.png?inline';
 import bannerMid from '../../assets/ui/oz-banner-mid.png?inline';
 import bannerBot from '../../assets/ui/oz-banner-bot.png?inline';
+import bannerMedallion from '../../assets/ui/oz-banner-medallion.png?inline';
 import bannerFeather from '../../assets/ui/oz-banner-feather.png?inline';
 
 const MARGIN_PX = 10;
@@ -37,6 +38,7 @@ export class DictionaryCard {
           <img class="oz-scroll__slice oz-scroll__slice--top" src="${bannerTop}" alt="" draggable="false" />
           <div class="oz-scroll__slice oz-scroll__slice--mid" style="background-image:url('${bannerMid}')"></div>
           <img class="oz-scroll__slice oz-scroll__slice--bot" src="${bannerBot}" alt="" draggable="false" />
+          <img class="oz-scroll__medallion" src="${bannerMedallion}" alt="" draggable="false" />
           <img class="oz-scroll__feather" src="${bannerFeather}" alt="" draggable="false" />
         </div>
       </div>
