@@ -38,12 +38,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ]
     },
@@ -54,9 +48,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Oz Complex Word Translator",
       "artifactName": "Oz-Complex-Word-Translator-Setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "Oz-Complex-Word-Translator-Portable-${version}.${ext}"
     },
     "mac": {
       "icon": "assets/icon.png",

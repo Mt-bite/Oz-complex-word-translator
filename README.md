@@ -7,10 +7,8 @@ An interactive 3D desktop companion (Oz the Raven, plus Bee and Axolotl) that au
 No Node.js or coding setup required:
 
 1. Go to the [**Latest Release**](https://github.com/Mt-bite/Oz-complex-word-translator/releases/latest).
-2. Download either:
-   - **`Oz-Complex-Word-Translator-Setup-1.0.0.exe`** — standard Windows installer (adds a Start Menu and Desktop shortcut).
-   - **`Oz-Complex-Word-Translator-Portable-1.0.0.exe`** — standalone `.exe` you can double-click and run immediately without installing.
-3. Double-click the downloaded `.exe` to launch Oz.
+2. Download **`Oz-Complex-Word-Translator-Setup-1.0.0.exe`**.
+3. Double-click the downloaded `.exe` to install and launch Oz.
    - *Note:* Because the app is not code-signed with a paid certificate yet, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
 
 ## How to Use
