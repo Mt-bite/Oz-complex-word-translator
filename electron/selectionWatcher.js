@@ -4,14 +4,16 @@ import { spawn } from 'node:child_process';
 import { normalizeWord } from './dictionary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HELPER_PATH = path.join(__dirname, 'selection-helper.ps1');
+const HELPER_PATH = path
+  .join(__dirname, 'selection-helper.ps1')
+  .replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`);
 const DEDUPE_MS = 1200;
 
 /**
  * Watches Windows text selection passively via a PowerShell UI Automation helper.
  * Emits normalized 1-2 word selections with physical screen coordinates.
  */
-export function createSelectionWatcher({ ignorePid = process.pid, onSelection } = {}) {
+export function createSelectionWatcher({ ignorePid = process.pid, cacheDir = '', onSelection } = {}) {
   let child = null;
   let buffer = '';
   let lastWord = '';
@@ -46,11 +48,9 @@ export function createSelectionWatcher({ ignorePid = process.pid, onSelection } 
   function start() {
     if (process.platform !== 'win32' || child) return;
     buffer = '';
-    child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', HELPER_PATH, '-IgnorePid', String(ignorePid)],
-      { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
-    );
+    const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', HELPER_PATH, '-IgnorePid', String(ignorePid)];
+    if (cacheDir) args.push('-CacheDir', cacheDir);
+    child = spawn('powershell.exe', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {

@@ -1,5 +1,6 @@
 param(
   [int]$IgnorePid = 0,
+  [string]$CacheDir = '',
   [switch]$CompileOnly
 )
 
@@ -58,6 +59,9 @@ public static class OzSelectionMonitor {
 
   [DllImport("user32.dll")]
   private static extern IntPtr GetForegroundWindow();
+
+  [DllImport("user32.dll")]
+  private static extern IntPtr WindowFromPoint(POINT Point);
 
   [DllImport("user32.dll")]
   private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -141,6 +145,7 @@ public static class OzSelectionMonitor {
   private static int _lastUpX;
   private static int _lastUpY;
   private static int _seq;
+  private static int _inFlight;
   private static readonly object _outLock = new object();
 
   public static void Run(int ignorePid) {
@@ -211,33 +216,33 @@ public static class OzSelectionMonitor {
 
   private static bool IsPointOnIgnoredProcess(int x, int y) {
     if (_ignorePid <= 0) return false;
-    try {
-      AutomationElement ptEl = AutomationElement.FromPoint(new System.Windows.Point(x, y));
-      if (ptEl != null && ptEl.Current.ProcessId == _ignorePid) return true;
-    } catch {}
-    return false;
+    POINT pt;
+    pt.x = x;
+    pt.y = y;
+    IntPtr hWnd = WindowFromPoint(pt);
+    if (hWnd == IntPtr.Zero) return false;
+    uint pid = 0;
+    GetWindowThreadProcessId(hWnd, out pid);
+    return (int)pid == _ignorePid;
   }
 
-  private static bool TryReadUiaSelection(int cursorX, int cursorY, int downX, int downY, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+  private static bool TryReadUiaSelection(int seq, int cursorX, int cursorY, int downX, int downY, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+    if (seq != Volatile.Read(ref _seq)) return false;
     AutomationElement ptEl = null;
     try { ptEl = AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY)); } catch {}
-    if (ReadFromElementOrAncestors(ptEl, ref selected, ref outX, ref outY, ref outBottom)) return true;
-
-    if (downX != cursorX || downY != cursorY) {
-      AutomationElement downEl = null;
-      try { downEl = AutomationElement.FromPoint(new System.Windows.Point(downX, downY)); } catch {}
-      if (downEl != null && downEl != ptEl && ReadFromElementOrAncestors(downEl, ref selected, ref outX, ref outY, ref outBottom)) {
-        return true;
-      }
+    if (ptEl == null && (downX != cursorX || downY != cursorY)) {
+      try { ptEl = AutomationElement.FromPoint(new System.Windows.Point(downX, downY)); } catch {}
     }
+    if (ReadFromElementOrAncestors(seq, ptEl, ref selected, ref outX, ref outY, ref outBottom)) return true;
 
+    if (seq != Volatile.Read(ref _seq)) return false;
     AutomationElement el = null;
     try { el = AutomationElement.FocusedElement; } catch {}
-    if (el != null && el != ptEl && ReadFromElementOrAncestors(el, ref selected, ref outX, ref outY, ref outBottom)) {
+    if (el != null && el != ptEl && ReadFromElementOrAncestors(seq, el, ref selected, ref outX, ref outY, ref outBottom)) {
       return true;
     }
 
-    return ReadFromForegroundDocuments(cursorX, cursorY, ref selected, ref outX, ref outY, ref outBottom);
+    return false;
   }
 
   private static bool IsModifierHeld() {
@@ -333,6 +338,7 @@ public static class OzSelectionMonitor {
   }
 
   private static void TryReadSelection(int seq, int cursorX, int cursorY, int downX, int downY) {
+    if (Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0) return;
     try {
       if (IsPointOnIgnoredProcess(downX, downY) || IsPointOnIgnoredProcess(cursorX, cursorY)) return;
       Thread.Sleep(75);
@@ -350,15 +356,9 @@ public static class OzSelectionMonitor {
       int outY = cursorY;
       int outBottom = cursorY;
 
-      bool found = TryReadUiaSelection(cursorX, cursorY, downX, downY, ref selected, ref outX, ref outY, ref outBottom);
+      bool found = TryReadUiaSelection(seq, cursorX, cursorY, downX, downY, ref selected, ref outX, ref outY, ref outBottom);
 
-      if (!found) {
-        Thread.Sleep(45);
-        if (seq != Volatile.Read(ref _seq)) return;
-        found = TryReadUiaSelection(cursorX, cursorY, downX, downY, ref selected, ref outX, ref outY, ref outBottom);
-      }
-
-      if (!found) {
+      if (!found && seq == Volatile.Read(ref _seq)) {
         string clip = TryReadViaClipboardCopy(seq, fg, fgPid);
         if (!string.IsNullOrWhiteSpace(clip)) {
           selected = clip;
@@ -375,13 +375,16 @@ public static class OzSelectionMonitor {
       EmitJson(selected, outX, outY, outBottom);
     } catch {
       // Ignore transient UIA failures from closing windows or non-UIA controls.
+    } finally {
+      Volatile.Write(ref _inFlight, 0);
     }
   }
 
-  private static bool ReadFromElementOrAncestors(AutomationElement start, ref string selected, ref int outX, ref int outY, ref int outBottom) {
+  private static bool ReadFromElementOrAncestors(int seq, AutomationElement start, ref string selected, ref int outX, ref int outY, ref int outBottom) {
     if (start == null) return false;
     AutomationElement cur = start;
-    for (int depth = 0; depth < 40 && cur != null; depth++) {
+    for (int depth = 0; depth < 20 && cur != null; depth++) {
+      if (seq != Volatile.Read(ref _seq)) return false;
       try {
         if (Automation.Compare(cur, AutomationElement.RootElement)) break;
         if (_ignorePid > 0 && cur.Current.ProcessId == _ignorePid) return false;
@@ -395,34 +398,6 @@ public static class OzSelectionMonitor {
         break;
       }
     }
-    return false;
-  }
-
-  private static bool ReadFromForegroundDocuments(int cursorX, int cursorY, ref string selected, ref int outX, ref int outY, ref int outBottom) {
-    IntPtr fg = GetForegroundWindow();
-    if (fg == IntPtr.Zero) return false;
-    AutomationElement root = null;
-    try { root = AutomationElement.FromHandle(fg); } catch {}
-    if (root == null) return false;
-    try {
-      if (_ignorePid > 0 && root.Current.ProcessId == _ignorePid) return false;
-      Condition cond = new OrCondition(
-        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
-        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Pane),
-        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)
-      );
-      AutomationElementCollection docs = root.FindAll(TreeScope.Descendants, cond);
-      if (docs == null) return false;
-      System.Windows.Point pt = new System.Windows.Point(cursorX, cursorY);
-      foreach (AutomationElement doc in docs) {
-        try {
-          if (doc.Current.IsOffscreen) continue;
-          Rect rect = doc.Current.BoundingRectangle;
-          if (!rect.IsEmpty && !rect.Contains(pt)) continue;
-        } catch {}
-        if (ReadFromElement(doc, ref selected, ref outX, ref outY, ref outBottom)) return true;
-      }
-    } catch {}
     return false;
   }
 
@@ -508,7 +483,25 @@ public static class OzSelectionMonitor {
 }
 '@
 
-Add-Type -TypeDefinition $code -ReferencedAssemblies @('UIAutomationClient', 'UIAutomationTypes', 'System.Windows.Forms', 'WindowsBase')
+$refs = @('UIAutomationClient', 'UIAutomationTypes', 'System.Windows.Forms', 'WindowsBase')
+if ($CacheDir) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $hash = ([BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12).ToLowerInvariant()
+  } finally {
+    $sha.Dispose()
+  }
+  $dllPath = Join-Path $CacheDir "selection-helper-$hash.dll"
+  if (-not (Test-Path -LiteralPath $dllPath)) {
+    New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
+    $tmp = "$dllPath.$PID.tmp"
+    Add-Type -TypeDefinition $code -ReferencedAssemblies $refs -OutputAssembly $tmp
+    Move-Item -LiteralPath $tmp -Destination $dllPath -Force
+  }
+  Add-Type -Path $dllPath
+} else {
+  Add-Type -TypeDefinition $code -ReferencedAssemblies $refs
+}
 
 if (-not $CompileOnly) {
   [OzSelectionMonitor]::Run($IgnorePid)

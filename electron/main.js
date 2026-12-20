@@ -246,7 +246,7 @@ app.whenReady().then(() => {
   app.dock?.hide();
   createWindow();
   buildTray();
-  watcher = createSelectionWatcher({ ignorePid: process.pid, onSelection: handleSelection });
+  watcher = createSelectionWatcher({ ignorePid: process.pid, cacheDir: app.getPath('userData'), onSelection: handleSelection });
   syncWatcher();
   setInterval(pollIdle, IDLE_POLL_MS);
   if (!IS_MAC) {

@@ -6,7 +6,7 @@ const CAMERA_FOV = 28;
 export const PIXELS_PER_UNIT = 100;
 
 export class Stage {
-  constructor(container, { maxPixelRatio = 2 } = {}) {
+  constructor(container, { maxPixelRatio = 1 } = {}) {
     this.container = container;
     this.maxPixelRatio = maxPixelRatio;
     this.autoQuality = true;
@@ -18,7 +18,7 @@ export class Stage {
       antialias: true,
       alpha: true,
       premultipliedAlpha: true,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
     });
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -56,7 +56,7 @@ export class Stage {
     key.position.set(-3.5, 6, 6);
     key.target = this.focus;
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(512, 512);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 20;
     key.shadow.bias = -0.0004;

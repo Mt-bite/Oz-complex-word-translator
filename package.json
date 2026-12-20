@@ -1,6 +1,6 @@
 {
   "name": "minecraft_pet_v2",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "A Minecraft bee desktop companion that flies around your screen.",
   "type": "module",
   "private": true,
@@ -10,7 +10,63 @@
     "dev": "node scripts/launch.mjs --dev",
     "build": "vite build",
     "start": "npm run build && node scripts/launch.mjs",
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
     "icons": "node scripts/make-icons.mjs"
+  },
+  "build": {
+    "appId": "com.mtbite.oz-complex-word-translator",
+    "productName": "Oz Complex Word Translator",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "assets/tray*.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "electron/selection-helper.ps1"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Oz Complex Word Translator",
+      "artifactName": "Oz-Complex-Word-Translator-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Oz-Complex-Word-Translator-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Oz-Complex-Word-Translator-${version}-${arch}.${ext}"
+    }
   },
   "keywords": [
     "threejs",
@@ -24,6 +80,7 @@
   },
   "devDependencies": {
     "electron": "^39.8.10",
+    "electron-builder": "^26.18.0",
     "vite": "^6.4.4"
   }
 }
