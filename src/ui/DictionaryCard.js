@@ -80,8 +80,8 @@ export class DictionaryCard {
       e.stopPropagation();
       this.close();
     });
-    this.el.addEventListener('pointerenter', () => {
-      this.isHovered = true;
+    this.el.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') this.isHovered = true;
     });
     this.el.addEventListener('pointerleave', () => {
       this.isHovered = false;

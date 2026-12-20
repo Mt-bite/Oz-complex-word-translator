@@ -64,6 +64,7 @@ function updatePlacement() {
 }
 
 const _headPos = new THREE.Vector3();
+const _emotePos = new THREE.Vector3();
 function headScreenPos() {
   character.mob.joints.head.getWorldPosition(_headPos);
   _headPos.project(stage.camera);
@@ -71,6 +72,57 @@ function headScreenPos() {
     x: (_headPos.x * 0.5 + 0.5) * stage.width,
     y: (-_headPos.y * 0.5 + 0.5) * stage.height,
   };
+}
+
+function pushClampedRect(out, left, top, right, bottom, maxW, maxH) {
+  const x1 = Math.max(0, Math.min(maxW, Math.floor(left)));
+  const y1 = Math.max(0, Math.min(maxH, Math.floor(top)));
+  const x2 = Math.max(0, Math.min(maxW, Math.ceil(right)));
+  const y2 = Math.max(0, Math.min(maxH, Math.ceil(bottom)));
+  if (x2 > x1 && y2 > y1) out.push({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 });
+}
+
+const SHAPE_QUANT_PX = 8;
+let lastShapeKey = '';
+function syncInteractiveRects() {
+  if (!host?.setInteractiveRects) return;
+  const w = Math.ceil(stage.width);
+  const h = Math.ceil(stage.height);
+  const rects = [];
+  if (director.drag || menu.isOpen) {
+    rects.push({ x: 0, y: 0, width: w, height: h });
+  } else {
+    const { scale, floorY } = character.placement;
+    const ppu = screen.pixelsPerUnit;
+    const padX = (character.mob.halfWidth + 0.55) * scale;
+    const topY = floorY + character.lift + (character.mob.height + 0.55) * scale;
+    const shadowY = character.lift < 1.2 * scale ? floorY - 0.15 * scale : floorY + character.lift - 0.3 * scale;
+    const botY = Math.min(floorY + character.lift - 0.25 * scale, shadowY);
+    const px1 = Math.floor((stage.width * 0.5 + (character.loco.x - padX) * ppu) / SHAPE_QUANT_PX) * SHAPE_QUANT_PX;
+    const px2 = Math.ceil((stage.width * 0.5 + (character.loco.x + padX) * ppu) / SHAPE_QUANT_PX) * SHAPE_QUANT_PX;
+    const py1 = Math.floor((stage.height * 0.5 - topY * ppu) / SHAPE_QUANT_PX) * SHAPE_QUANT_PX;
+    const py2 = Math.ceil((stage.height * 0.5 - botY * ppu) / SHAPE_QUANT_PX) * SHAPE_QUANT_PX;
+    pushClampedRect(rects, px1, py1, px2, py2, w, h);
+
+    for (const em of character.emotes.active) {
+      _emotePos.copy(em.sprite.position).project(stage.camera);
+      const ex = (_emotePos.x * 0.5 + 0.5) * stage.width;
+      const ey = (-_emotePos.y * 0.5 + 0.5) * stage.height;
+      const half = Math.max(24, em.sprite.scale.x * ppu * 0.75);
+      pushClampedRect(rects, ex - half, ey - half, ex + half, ey + half, w, h);
+    }
+
+    if (card.isOpen) {
+      const r = card.el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        pushClampedRect(rects, r.left - 14, r.top - 14, r.right + 14, r.bottom + 14, w, h);
+      }
+    }
+  }
+  const key = rects.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join('|');
+  if (key === lastShapeKey) return;
+  lastShapeKey = key;
+  host.setInteractiveRects(rects);
 }
 
 const loop = new Loop((dt, t) => {
@@ -87,9 +139,12 @@ const loop = new Loop((dt, t) => {
     const pos = headScreenPos();
     card.anchorTo(pos.x, pos.y);
   }
+  syncInteractiveRects();
   stage.render();
 });
 loop.start();
+
+host?.onCursorMove?.((pos) => pos && director.cursorMove(pos.x, pos.y));
 
 character.fsm.listeners.add((name) => host?.reportState(name));
 

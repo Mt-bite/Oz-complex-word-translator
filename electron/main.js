@@ -8,6 +8,7 @@ import { createSelectionWatcher } from './selectionWatcher.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 const IDLE_POLL_MS = 15_000;
+const CURSOR_POLL_MS = 40;
 const ASLEEP = new Set(['sleep', 'sleepy']);
 
 const settings = loadSettings();
@@ -19,6 +20,10 @@ let lookupSeq = 0;
 let watcher = null;
 let pointerOver = false;
 let lastPointerOverAt = 0;
+let hasCustomShape = false;
+let currentShapeRects = null;
+let currentShapeKey = '';
+let lastCursor = null;
 
 if (!app.requestSingleInstanceLock()) {
   console.log('Minecraft Mob is already running (check the menu bar). Quitting this copy.');
@@ -38,6 +43,9 @@ function applyBounds() {
   if (!IS_MAC) win.setResizable(true);
   win.setBounds(bounds);
   if (!IS_MAC) win.setResizable(false);
+  if (hasCustomShape && currentShapeRects && typeof win.setShape === 'function') {
+    win.setShape(currentShapeRects);
+  }
 }
 
 function createWindow() {
@@ -68,7 +76,12 @@ function createWindow() {
   if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => (win = null));
+  win.on('closed', () => {
+    win = null;
+    hasCustomShape = false;
+    currentShapeRects = null;
+    currentShapeKey = '';
+  });
 
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
@@ -195,7 +208,32 @@ ipcMain.on('settings:set', (_e, patch) => applySettings(patch));
 ipcMain.on('pointer:over', (_e, over) => {
   pointerOver = Boolean(over);
   lastPointerOverAt = Date.now();
-  win?.setIgnoreMouseEvents(!over, { forward: true });
+  if (!hasCustomShape) win?.setIgnoreMouseEvents(!over, { forward: true });
+});
+ipcMain.on('interactive:rects', (_e, rawRects) => {
+  if (IS_MAC || !win || typeof win.setShape !== 'function' || !Array.isArray(rawRects)) return;
+  const { width: maxW, height: maxH } = win.getBounds();
+  const rects = [];
+  for (const r of rawRects) {
+    if (!r) continue;
+    const x1 = Math.max(0, Math.min(maxW, Math.round(r.x)));
+    const y1 = Math.max(0, Math.min(maxH, Math.round(r.y)));
+    const x2 = Math.max(0, Math.min(maxW, Math.round(r.x + r.width)));
+    const y2 = Math.max(0, Math.min(maxH, Math.round(r.y + r.height)));
+    if (x2 > x1 && y2 > y1) {
+      rects.push({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 });
+    }
+  }
+  if (rects.length === 0) rects.push({ x: 0, y: 0, width: 1, height: 1 });
+  const key = rects.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join('|');
+  if (hasCustomShape && key === currentShapeKey) return;
+  currentShapeRects = rects;
+  currentShapeKey = key;
+  if (!hasCustomShape) {
+    hasCustomShape = true;
+    win.setIgnoreMouseEvents(false);
+  }
+  win.setShape(rects);
 });
 ipcMain.on('state', (_e, name) => {
   if (ASLEEP.has(name) !== ASLEEP.has(beeState)) {
@@ -211,6 +249,16 @@ app.whenReady().then(() => {
   watcher = createSelectionWatcher({ ignorePid: process.pid, onSelection: handleSelection });
   syncWatcher();
   setInterval(pollIdle, IDLE_POLL_MS);
+  if (!IS_MAC) {
+    setInterval(() => {
+      if (!win || !hasCustomShape || pointerOver) return;
+      const pt = screen.getCursorScreenPoint();
+      if (lastCursor && pt.x === lastCursor.x && pt.y === lastCursor.y) return;
+      lastCursor = pt;
+      const wa = workAreaBounds();
+      send('cursor:move', { x: pt.x - wa.x, y: pt.y - wa.y });
+    }, CURSOR_POLL_MS);
+  }
   screen.on('display-metrics-changed', () => applyBounds());
   screen.on('display-added', () => applyBounds());
   screen.on('display-removed', () => applyBounds());
