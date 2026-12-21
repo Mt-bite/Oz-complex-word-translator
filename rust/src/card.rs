@@ -334,6 +334,7 @@ struct ExtraLayout {
 pub struct CardState {
     open: bool,
     theme: CardTheme,
+    place_right: bool,
     side_anchor: Option<SideAnchor>,
     loading: bool,
     result: Option<Result<DictEntry, LookupError>>,
@@ -355,6 +356,7 @@ impl CardState {
         Self {
             open: false,
             theme: CardTheme::Bubble,
+            place_right: false,
             side_anchor: None,
             loading: false,
             result: None,
@@ -384,7 +386,22 @@ impl CardState {
         if theme != CardTheme::Scroll {
             self.side_anchor = None;
         }
+        self.width = 0;
+        self.height = 0;
+        self.body_height = 0;
+        self.close_rect = None;
+        self.more_rect = None;
         self.dirty = true;
+    }
+
+    pub fn set_place_right(&mut self, right: bool) {
+        if self.place_right == right {
+            return;
+        }
+        self.place_right = right;
+        if self.theme == CardTheme::Bubble {
+            self.dirty = true;
+        }
     }
 
     pub fn set_side_anchor(&mut self, anchor: Option<SideAnchor>) {
@@ -474,7 +491,11 @@ impl CardState {
         dpi_scale: f32,
     ) -> (i32, i32) {
         let s = dpi_scale.max(0.5);
-        let (w, h) = if self.width > 0 && self.body_height > 0 && (self.last_dpi - s).abs() < 0.01 {
+        let (w, h) = if !self.dirty
+            && self.width > 0
+            && self.body_height > 0
+            && (self.last_dpi - s).abs() < 0.01
+        {
             (self.width as i32, self.body_height as i32)
         } else if self.theme == CardTheme::Scroll {
             (
@@ -1031,16 +1052,28 @@ impl CardState {
             0.06,
         );
 
-        // Pointer tail matching SVG viewBox="0 0 18 12", path="M2,0 L16,12 L10,0 Z" at right: 22px, bottom: -9px.
-        let tail_x0 = (w_px as f32 - (22.0 + 18.0) * s).max(BUBBLE_RADIUS_DIP * s);
+        // Pointer tail matching SVG viewBox="0 0 18 12", path="M2,0 L16,12 L10,0 Z" at right: 22px, bottom: -9px
+        // (mirrored to left: 22px with scaleX(-1) when place_right == true).
         let tail_y0 = body_h_px as f32 - 3.0 * s;
-        canvas.fill_triangle(
-            (tail_x0 + 2.0 * s, tail_y0),
-            (tail_x0 + 16.0 * s, tail_y0 + 12.0 * s),
-            (tail_x0 + 10.0 * s, tail_y0),
-            [255, 255, 255],
-            1.0,
-        );
+        if self.place_right {
+            let tail_x0 = 22.0 * s;
+            canvas.fill_triangle(
+                (tail_x0 + 16.0 * s, tail_y0),
+                (tail_x0 + 2.0 * s, tail_y0 + 12.0 * s),
+                (tail_x0 + 8.0 * s, tail_y0),
+                [255, 255, 255],
+                1.0,
+            );
+        } else {
+            let tail_x0 = (w_px as f32 - (22.0 + 18.0) * s).max(BUBBLE_RADIUS_DIP * s);
+            canvas.fill_triangle(
+                (tail_x0 + 2.0 * s, tail_y0),
+                (tail_x0 + 16.0 * s, tail_y0 + 12.0 * s),
+                (tail_x0 + 10.0 * s, tail_y0),
+                [255, 255, 255],
+                1.0,
+            );
+        }
 
         let mut cy = pad_top;
         canvas.draw_text(&primary, pad_left, cy, content_w, primary_h + 2.0 * s, &text_style);
@@ -1256,5 +1289,69 @@ mod tests {
             CardAction::ToggleMore
         );
         assert_eq!(card.hit_test(280, 90), CardAction::None);
+    }
+
+    #[test]
+    fn anchor_position_ignores_stale_dimensions_after_theme_change() {
+        let mut card = CardState::new();
+        card.set_theme(CardTheme::Scroll);
+        card.show_result(Ok(sample_multi_entry()));
+        let (sw, sh, _) = card.render(1.0).expect("scroll render");
+        assert_eq!((sw, sh), (560, 148));
+
+        // Switch to Bubble without re-rendering: anchor_position must not reuse Scroll's 560x148.
+        card.set_theme(CardTheme::Bubble);
+        let (bx, by) = card.anchor_position(800, 400, 1400, 900, 1.0);
+        assert_eq!((bx, by), (800 - 220 - 16, 400 - 56 - 18));
+
+        // Render Bubble, then switch back to Scroll without re-rendering.
+        let _ = card.render(1.0).expect("bubble render");
+        card.set_theme(CardTheme::Scroll);
+        let (sx, sy) = card.anchor_position(800, 400, 1400, 900, 1.0);
+        assert_eq!(sx, 800 - 560 - (-28));
+        assert_eq!(sy, (400.0f32 - 148.0 * 0.55).round() as i32);
+    }
+
+    #[test]
+    fn bubble_tail_mirrors_for_place_right() {
+        let mut card = CardState::new();
+        card.set_theme(CardTheme::Bubble);
+        card.show_result(Ok(sample_multi_entry()));
+
+        let count_tail_halves = |buf: &[u8], w: u32, h: u32| -> (usize, usize) {
+            let mut left = 0usize;
+            let mut right = 0usize;
+            for y in h.saturating_sub(6)..h {
+                for x in 0..w {
+                    let a = buf[((y * w + x) * 4 + 3) as usize];
+                    if a > 200 {
+                        if x < w / 2 {
+                            left += 1;
+                        } else {
+                            right += 1;
+                        }
+                    }
+                }
+            }
+            (left, right)
+        };
+
+        let (w, h, buf_left_card) = card.render(1.0).expect("default bubble render");
+        assert_premul_bgra(buf_left_card, w, h, "bubble tail right");
+        let (l0, r0) = count_tail_halves(buf_left_card, w, h);
+        assert!(r0 > 0 && l0 == 0, "expected tail on bottom-right, got left={l0}, right={r0}");
+
+        // Flip to place_right == true: marks dirty, mirrors tail to bottom-left.
+        card.set_place_right(true);
+        let (w2, h2, buf_right_card) = card.render(1.0).expect("mirrored bubble render");
+        assert_eq!((w, h), (w2, h2));
+        assert_premul_bgra(buf_right_card, w2, h2, "bubble tail left");
+        let (l1, r1) = count_tail_halves(buf_right_card, w2, h2);
+        assert!(l1 > 0 && r1 == 0, "expected tail on bottom-left, got left={l1}, right={r1}");
+
+        // Clean cache and no-op set_place_right keep render returning None.
+        assert!(card.render(1.0).is_none());
+        card.set_place_right(true);
+        assert!(card.render(1.0).is_none());
     }
 }
