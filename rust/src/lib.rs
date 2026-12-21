@@ -4,6 +4,7 @@ pub mod dictionary;
 pub mod menu;
 pub mod mobs;
 pub mod render3d;
+pub mod selection;
 pub mod settings;
 pub mod single_instance;
 pub mod text_dwrite;
