@@ -1,6 +1,7 @@
 pub mod card;
 pub mod character;
 pub mod dictionary;
+pub mod input;
 pub mod menu;
 pub mod mobs;
 pub mod render3d;
