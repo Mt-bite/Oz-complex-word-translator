@@ -1354,4 +1354,61 @@ mod tests {
         card.set_place_right(true);
         assert!(card.render(1.0).is_none());
     }
+
+    #[test]
+    fn anchor_position_hidpi_1_5x_beside_oz_and_respects_side_anchor() {
+        let dpi = 1.5_f32;
+        let vw_px = (1920.0 * dpi) as i32; // 2880 physical px
+        let vh_px = (1080.0 * dpi) as i32; // 1620 physical px
+
+        // Bubble anchored in physical work-area coordinates stays right beside Oz.
+        let mut bubble = CardState::new();
+        bubble.set_theme(CardTheme::Bubble);
+        bubble.show_result(Ok(sample_multi_entry()));
+        let (bw, bh, _) = bubble.render(dpi).expect("render bubble at 1.5x");
+        let oz_x = 1800;
+        let oz_y = 900;
+        let (bx, by) = bubble.anchor_position(oz_x, oz_y, vw_px, vh_px, dpi);
+        let tail_x = (TAIL_OFFSET_X_DIP * dpi).round() as i32;
+        let tail_y = (TAIL_OFFSET_Y_DIP * dpi).round() as i32;
+        assert_eq!(bx, oz_x - bw as i32 - tail_x);
+        assert_eq!(by, oz_y - bubble.body_height as i32 - tail_y);
+        assert!(bh >= bubble.body_height);
+
+        // Scroll anchored in physical pixels respects SideAnchor above/below selected text band.
+        let mut scroll = CardState::new();
+        scroll.set_theme(CardTheme::Scroll);
+        scroll.show_result(Ok(sample_multi_entry()));
+        let (_, _, _) = scroll.render(dpi).expect("render scroll at 1.5x");
+        let sh = scroll.body_height as i32;
+        let band_gap = (10.0 * dpi).round() as i32;
+
+        // Above band: card bottom must stay <= anchor.top - band_gap.
+        scroll.set_side_anchor(Some(SideAnchor {
+            below: false,
+            top: 900,
+            bottom: 940,
+        }));
+        let (_sx_a, sy_a) = scroll.anchor_position(1600, 860, vw_px, vh_px, dpi);
+        assert!(
+            sy_a + sh <= 900 - band_gap,
+            "expected scroll bottom {} <= {}",
+            sy_a + sh,
+            900 - band_gap
+        );
+
+        // Below band: card top must stay >= anchor.bottom + band_gap.
+        scroll.set_side_anchor(Some(SideAnchor {
+            below: true,
+            top: 120,
+            bottom: 160,
+        }));
+        let (_sx_b, sy_b) = scroll.anchor_position(1600, 260, vw_px, vh_px, dpi);
+        assert!(
+            sy_b >= 160 + band_gap,
+            "expected scroll top {} >= {}",
+            sy_b,
+            160 + band_gap
+        );
+    }
 }

@@ -230,12 +230,35 @@ impl ScreenMetrics {
     }
 }
 
+fn bubble_place_right(head_rel_x: i32, width_px: i32, dpi: f32) -> bool {
+    let s = dpi.max(0.5);
+    let margin = (BUBBLE_MARGIN_DIP * s).round() as i32;
+    let tail_x = (BUBBLE_TAIL_OFFSET_X_DIP * s).round() as i32;
+    head_rel_x - width_px - tail_x < margin
+}
+
+fn spawn_selection_watcher(oz_win: HWND, sel_tx: Sender<SelectionEvent>) -> WatcherHandle {
+    let oz_win_raw = oz_win.0 as isize;
+    start_selection_watcher(std::process::id(), move |ev| {
+        if sel_tx.send(ev).is_ok() {
+            unsafe {
+                let _ = PostMessageW(
+                    HWND(oz_win_raw as *mut core::ffi::c_void),
+                    WM_APP_SELECTION,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+            }
+        }
+    })
+}
+
 struct AppState {
     oz_win: HWND,
     card_win: HWND,
     menu_win: HWND,
     tray: Option<TrayIcon>,
-    _watcher: Option<WatcherHandle>,
+    watcher: Option<WatcherHandle>,
 
     settings: Settings,
     metrics: ScreenMetrics,
@@ -283,6 +306,7 @@ struct AppState {
     active_lookup_id: u64,
     dict_tx: Sender<(u64, String)>,
     dict_rx: Receiver<(u64, Result<DictEntry, LookupError>)>,
+    sel_tx: Sender<SelectionEvent>,
     sel_rx: Receiver<SelectionEvent>,
 
     in_menu_modal: bool,
@@ -352,11 +376,21 @@ impl AppState {
         }
     }
 
+    fn sync_watcher(&mut self) {
+        if self.settings.auto_explain {
+            if self.watcher.is_none() {
+                self.watcher = Some(spawn_selection_watcher(self.oz_win, self.sel_tx.clone()));
+            }
+        } else {
+            self.watcher = None;
+        }
+    }
+
     fn apply_settings(&mut self, update: impl FnOnce(&mut Settings)) {
         let prev_mob = self.settings.mob;
         let prev_size = self.settings.pet_size;
-        let prev_style = self.settings.text_box_style;
         let prev_login = self.settings.open_at_login;
+        let prev_auto_explain = self.settings.auto_explain;
 
         update(&mut self.settings);
         let _ = save_settings(&self.settings);
@@ -365,6 +399,10 @@ impl AppState {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = set_open_at_login(self.settings.open_at_login, &exe);
             }
+        }
+
+        if self.settings.auto_explain != prev_auto_explain {
+            self.sync_watcher();
         }
 
         if self.settings.mob != prev_mob {
@@ -378,9 +416,10 @@ impl AppState {
             self.sync_metrics();
         }
 
-        if self.settings.mob != prev_mob || self.settings.text_box_style != prev_style {
-            self.card_theme = resolve_card_theme(self.settings.mob, self.settings.text_box_style);
-            self.card.set_theme(self.card_theme);
+        let next_theme = resolve_card_theme(self.settings.mob, self.settings.text_box_style);
+        if next_theme != self.card_theme {
+            self.card_theme = next_theme;
+            self.card.set_theme(next_theme);
             self.card_buf_cache.clear();
         }
     }
@@ -609,14 +648,16 @@ impl AppState {
         }
     }
 
-    fn apply_drag_end(&mut self, end: DragEnd) {
+    fn apply_drag_end(&mut self, end: DragEnd, was_dragging: bool) {
         match end {
             DragEnd::None => {}
             DragEnd::Pet => self.character.pet(),
             DragEnd::Release { vx, vy } => self.finish_drag(vx, vy),
             DragEnd::Cancelled => {
-                // Release carry safely without petting or throwing.
-                self.character.release_drag(0.0, 0.0);
+                // Only unwind carry when an active drag was interrupted; never wake/interrupt idle/sleep taps.
+                if was_dragging {
+                    self.character.release_drag(0.0, 0.0);
+                }
             }
         }
     }
@@ -643,6 +684,12 @@ impl AppState {
             } else {
                 text_top_dip + 20.0
             };
+            let text_top_px = ev.y - self.metrics.wa.y;
+            let text_bottom_px = if ev.bottom > ev.y {
+                ev.bottom - self.metrics.wa.y
+            } else {
+                text_top_px + (20.0 * self.metrics.dpi).round() as i32
+            };
             let anchor_x = self.metrics.screen_px_to_world_x(ev.x);
 
             let (target_x, desired_lift) = if self.card_theme == CardTheme::Scroll {
@@ -665,8 +712,8 @@ impl AppState {
                         .height_above_floor_dip(pet_root_below_y, floor_y);
                     self.card.set_side_anchor(Some(SideAnchor {
                         below: true,
-                        top: text_top_dip.round() as i32,
-                        bottom: text_bottom_dip.round() as i32,
+                        top: text_top_px,
+                        bottom: text_bottom_px,
                     }));
                     (tx, lift)
                 } else {
@@ -675,8 +722,8 @@ impl AppState {
                         .height_above_floor_dip(text_top_dip - body_gap, floor_y);
                     self.card.set_side_anchor(Some(SideAnchor {
                         below: false,
-                        top: text_top_dip.round() as i32,
-                        bottom: text_bottom_dip.round() as i32,
+                        top: text_top_px,
+                        bottom: text_bottom_px,
                     }));
                     (tx, lift)
                 }
@@ -774,21 +821,20 @@ impl AppState {
 
         let dpi = self.metrics.dpi;
         let (head_sx, head_sy) = self.head_screen_px();
-        let head_dip_x = ((head_sx - self.metrics.wa.x) as f32 / dpi).round() as i32;
-        let head_dip_y = ((head_sy - self.metrics.wa.y) as f32 / dpi).round() as i32;
-        let vw_dip = self.metrics.vw().round() as i32;
-        let vh_dip = self.metrics.vh().round() as i32;
+        let head_rel_x = head_sx - self.metrics.wa.x;
+        let head_rel_y = head_sy - self.metrics.wa.y;
+        let vw_px = self.metrics.wa.width;
+        let vh_px = self.metrics.wa.height;
 
-        // Compute Speech Bubble tail side before rendering so tail mirrors cleanly.
+        // Compute Speech Bubble tail side in physical work-area pixels (matching anchor_position).
         if self.card_theme == CardTheme::Bubble {
-            let est_w = if self.card_size.0 > 0 {
-                (self.card_size.0 as f32 / dpi).round() as i32
+            let est_w_px = if self.card_size.0 > 0 {
+                self.card_size.0 as i32
             } else {
-                BUBBLE_EST_W_DIP.round() as i32
+                (BUBBLE_EST_W_DIP * dpi).round() as i32
             };
-            let place_right = head_dip_x - est_w - (BUBBLE_TAIL_OFFSET_X_DIP.round() as i32)
-                < BUBBLE_MARGIN_DIP.round() as i32;
-            self.card.set_place_right(place_right);
+            self.card
+                .set_place_right(bubble_place_right(head_rel_x, est_w_px, dpi));
         }
 
         let rendered_dirty = if let Some((w, h, buf)) = self.card.render(dpi) {
@@ -806,10 +852,9 @@ impl AppState {
 
         // Re-check tail direction once real bubble width is known after first render.
         if self.card_theme == CardTheme::Bubble && rendered_dirty {
-            let real_w_dip = (self.card_size.0 as f32 / dpi).round() as i32;
-            let place_right = head_dip_x - real_w_dip - (BUBBLE_TAIL_OFFSET_X_DIP.round() as i32)
-                < BUBBLE_MARGIN_DIP.round() as i32;
-            self.card.set_place_right(place_right);
+            let real_w_px = self.card_size.0 as i32;
+            self.card
+                .set_place_right(bubble_place_right(head_rel_x, real_w_px, dpi));
             if let Some((w, h, buf)) = self.card.render(dpi) {
                 self.card_size = (w, h);
                 self.card_buf_cache.clear();
@@ -817,11 +862,11 @@ impl AppState {
             }
         }
 
-        let (card_dip_x, card_dip_y) =
+        let (card_rel_x, card_rel_y) =
             self.card
-                .anchor_position(head_dip_x, head_dip_y, vw_dip, vh_dip, dpi);
-        let card_px_x = self.metrics.wa.x + (card_dip_x as f32 * dpi).round() as i32;
-        let card_px_y = self.metrics.wa.y + (card_dip_y as f32 * dpi).round() as i32;
+                .anchor_position(head_rel_x, head_rel_y, vw_px, vh_px, dpi);
+        let card_px_x = self.metrics.wa.x + card_rel_x;
+        let card_px_y = self.metrics.wa.y + card_rel_y;
         let new_pos = (card_px_x, card_px_y);
 
         if rendered_dirty || self.card_pos != Some(new_pos) {
@@ -1023,7 +1068,6 @@ unsafe extern "system" fn oz_wndproc(
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
             let _ = with_app(|s| {
                 s.sync_metrics();
-                s.card_buf_cache.clear();
                 s.render_and_present_oz();
                 if s.card.is_open() {
                     s.render_and_present_card();
@@ -1053,20 +1097,22 @@ unsafe extern "system" fn oz_wndproc(
             LRESULT(0)
         }
         WM_LBUTTONUP => {
-            let end = with_app(|s| {
+            let result = with_app(|s| {
+                let was_dragging = s.input.is_dragging();
                 let now_ms = s.now_ms();
-                s.input.on_mouse_up(now_ms)
+                (s.input.on_mouse_up(now_ms), was_dragging)
             });
             let _ = ReleaseCapture();
-            if let Some(end) = end {
-                let _ = with_app(|s| s.apply_drag_end(end));
+            if let Some((end, was_dragging)) = result {
+                let _ = with_app(|s| s.apply_drag_end(end, was_dragging));
             }
             LRESULT(0)
         }
         WM_CAPTURECHANGED => {
             let _ = with_app(|s| {
+                let was_dragging = s.input.is_dragging();
                 let end = s.input.on_mouse_capture_changed();
-                s.apply_drag_end(end);
+                s.apply_drag_end(end, was_dragging);
             });
             LRESULT(0)
         }
@@ -1110,9 +1156,10 @@ unsafe extern "system" fn oz_wndproc(
             let pid = pointer_id_from_wparam(wparam);
             if is_touch_or_pen_pointer(pid) {
                 let _ = with_app(|s| {
+                    let was_dragging = s.input.is_dragging();
                     let now_ms = s.now_ms();
                     let end = s.input.on_pointer_up(pid, now_ms);
-                    s.apply_drag_end(end);
+                    s.apply_drag_end(end, was_dragging);
                 });
                 return LRESULT(0);
             }
@@ -1120,11 +1167,15 @@ unsafe extern "system" fn oz_wndproc(
         }
         WM_POINTERCAPTURECHANGED => {
             let pid = pointer_id_from_wparam(wparam);
-            if is_touch_or_pen_pointer(pid) {
-                let _ = with_app(|s| {
-                    let end = s.input.on_pointer_capture_changed(pid);
-                    s.apply_drag_end(end);
-                });
+            // Never gate cleanup on GetPointerType (it can fail during capture teardown).
+            let cancelled = with_app(|s| {
+                let was_dragging = s.input.is_dragging();
+                let end = s.input.on_pointer_capture_changed(pid);
+                s.apply_drag_end(end, was_dragging);
+                end == DragEnd::Cancelled
+            })
+            .unwrap_or(false);
+            if cancelled || is_touch_or_pen_pointer(pid) {
                 return LRESULT(0);
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -1324,18 +1375,11 @@ fn main() {
         .ok();
 
     let (sel_tx, sel_rx) = mpsc::channel::<SelectionEvent>();
-    let watcher = start_selection_watcher(std::process::id(), move |ev| {
-        if sel_tx.send(ev).is_ok() {
-            unsafe {
-                let _ = PostMessageW(
-                    HWND(oz_win_raw as *mut core::ffi::c_void),
-                    WM_APP_SELECTION,
-                    WPARAM(0),
-                    LPARAM(0),
-                );
-            }
-        }
-    });
+    let watcher = if settings.auto_explain {
+        Some(spawn_selection_watcher(oz_win, sel_tx.clone()))
+    } else {
+        None
+    };
 
     let tray = TrayIcon::new(oz_win);
     let now = Instant::now();
@@ -1344,7 +1388,7 @@ fn main() {
         card_win,
         menu_win,
         tray: Some(tray),
-        _watcher: Some(watcher),
+        watcher,
         settings,
         metrics,
         character,
@@ -1384,6 +1428,7 @@ fn main() {
         active_lookup_id: 0,
         dict_tx: dict_req_tx,
         dict_rx: dict_res_rx,
+        sel_tx,
         sel_rx,
         in_menu_modal: false,
     };
