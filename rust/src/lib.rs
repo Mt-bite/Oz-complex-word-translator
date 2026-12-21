@@ -1,3 +1,4 @@
+pub mod character;
 pub mod dictionary;
 pub mod mobs;
 pub mod render3d;
