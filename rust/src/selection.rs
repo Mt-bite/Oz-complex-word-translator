@@ -532,17 +532,39 @@ fn run_worker_thread(
             continue;
         }
 
+        // Re-query WindowFromPoint post-settle so a Gecko or ignored window that moved
+        // under the cursor during the 75 ms settle can never receive UIA calls.
+        let down_hwnd = unsafe {
+            WindowFromPoint(POINT {
+                x: job.down_x,
+                y: job.down_y,
+            })
+        };
+        let cursor_hwnd = unsafe {
+            WindowFromPoint(POINT {
+                x: job.cursor_x,
+                y: job.cursor_y,
+            })
+        };
         let fg = unsafe { GetForegroundWindow() };
         let fg_pid = window_pid(fg);
-        if ignore_pid > 0 && fg_pid == ignore_pid {
-            continue;
-        }
-
         let down_pid = window_pid(down_hwnd);
         let cursor_pid = window_pid(cursor_hwnd);
 
+        let action = resolve_target_action(
+            is_ignored_hwnd(down_hwnd, ignore_pid),
+            is_ignored_hwnd(cursor_hwnd, ignore_pid),
+            ignore_pid > 0 && fg_pid == ignore_pid,
+            pid_is_gecko(down_pid),
+            pid_is_gecko(cursor_pid),
+            pid_is_gecko(fg_pid),
+        );
+        if action == TargetAction::Ignore {
+            continue;
+        }
+
         // NEVER call any IUIAutomation method on Gecko browsers.
-        let skip_uia = pid_is_gecko(cursor_pid) || pid_is_gecko(down_pid) || pid_is_gecko(fg_pid);
+        let skip_uia = action == TargetAction::ClipboardOnly;
 
         let mut out_x = job.cursor_x;
         let mut out_y = job.cursor_y;
@@ -594,6 +616,9 @@ fn run_worker_thread(
         }
 
         if let Some(selected) = raw_text {
+            if is_stale(&seq, job.seq, &stop) {
+                continue;
+            }
             if let Some(word) = normalize_word(&selected) {
                 on_selection(SelectionEvent {
                     word,
@@ -603,6 +628,66 @@ fn run_worker_thread(
                 });
             }
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TargetAction {
+    Ignore,
+    UiaAndClipboard,
+    ClipboardOnly,
+}
+
+fn resolve_target_action(
+    down_ignored: bool,
+    cursor_ignored: bool,
+    fg_ignored: bool,
+    down_gecko: bool,
+    cursor_gecko: bool,
+    fg_gecko: bool,
+) -> TargetAction {
+    if down_ignored || cursor_ignored || fg_ignored {
+        TargetAction::Ignore
+    } else if down_gecko || cursor_gecko || fg_gecko {
+        TargetAction::ClipboardOnly
+    } else {
+        TargetAction::UiaAndClipboard
+    }
+}
+
+fn clipboard_seq_matches(checked_seq: u32, seq_before_send: u32) -> bool {
+    checked_seq == seq_before_send
+}
+
+fn finish_injected_copy(
+    seq_before: u32,
+    mut get_seq: impl FnMut() -> u32,
+    mut sleep_step: impl FnMut(),
+    mut is_stale_now: impl FnMut() -> bool,
+    mut read_text: impl FnMut() -> Option<String>,
+    mut restore: impl FnMut(),
+) -> Option<String> {
+    let mut changed = false;
+    for _ in 0..CLIPBOARD_POLL_STEPS {
+        sleep_step();
+        if get_seq() != seq_before {
+            changed = true;
+            break;
+        }
+    }
+    if !changed {
+        // UIPI or empty selection silently leaves clipboard unchanged after 120 ms.
+        return None;
+    }
+
+    // Even if this job became stale while polling, always restore the user's clipboard.
+    let stale = is_stale_now();
+    let copied = if stale { None } else { read_text() };
+    restore();
+    if stale {
+        None
+    } else {
+        copied
     }
 }
 
@@ -1037,7 +1122,7 @@ fn try_read_via_clipboard_copy(
         return None;
     }
 
-    let (had_text, prev_bytes) = {
+    let (cur_seq, had_text, prev_bytes) = {
         let _guard = open_clipboard_with_retry()?;
         let cur_seq = unsafe { GetClipboardSequenceNumber() };
         let has_image = unsafe {
@@ -1058,9 +1143,9 @@ fn try_read_via_clipboard_copy(
         let has_unicode = unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok() };
         if has_unicode {
             let (_, bytes) = read_clipboard_unicode_text()?;
-            (true, Some(bytes))
+            (cur_seq, true, Some(bytes))
         } else {
-            (false, None)
+            (cur_seq, false, None)
         }
     };
 
@@ -1069,6 +1154,10 @@ fn try_read_via_clipboard_copy(
     }
 
     let seq_before = unsafe { GetClipboardSequenceNumber() };
+    if !clipboard_seq_matches(cur_seq, seq_before) {
+        return None;
+    }
+
     let inputs = [
         make_key_input(VK_CONTROL, false),
         make_key_input(VK_C, false),
@@ -1081,33 +1170,25 @@ fn try_read_via_clipboard_copy(
         return None;
     }
 
-    let mut changed = false;
-    for _ in 0..CLIPBOARD_POLL_STEPS {
-        thread::sleep(Duration::from_millis(CLIPBOARD_POLL_STEP_MS));
-        if unsafe { GetClipboardSequenceNumber() } != seq_before {
-            changed = true;
-            break;
-        }
-        if is_stale(seq, job_seq, stop) {
-            return None;
-        }
-    }
-    if !changed {
-        // UIPI or empty selection silently leaves clipboard unchanged after 120 ms.
-        return None;
-    }
-
-    let copied = open_clipboard_with_retry()
-        .and_then(|_guard| read_clipboard_unicode_text().map(|(text, _)| text));
-
     let restore_payload = if had_text {
         prev_bytes.as_deref()
     } else {
         None
     };
-    *last_restore_seq = restore_clipboard_safely(restore_payload, formats);
 
-    copied
+    finish_injected_copy(
+        seq_before,
+        || unsafe { GetClipboardSequenceNumber() },
+        || thread::sleep(Duration::from_millis(CLIPBOARD_POLL_STEP_MS)),
+        || is_stale(seq, job_seq, stop),
+        || {
+            open_clipboard_with_retry()
+                .and_then(|_guard| read_clipboard_unicode_text().map(|(text, _)| text))
+        },
+        || {
+            *last_restore_seq = restore_clipboard_safely(restore_payload, formats);
+        },
+    )
 }
 
 #[cfg(test)]
@@ -1220,5 +1301,95 @@ mod tests {
         assert_eq!(g4.on_event(false, 500, 500, 1050, 500), None);
         assert_eq!(g4.on_event(true, 509, 500, 1200, 500), None);
         assert_eq!(g4.on_event(false, 509, 500, 1250, 500), None);
+    }
+
+    #[test]
+    fn stale_injected_copy_still_polls_and_restores_clipboard() {
+        let poll_count = Cell::new(0usize);
+        let mut read_called = false;
+        let mut restore_called = false;
+
+        let result = finish_injected_copy(
+            10,
+            || if poll_count.get() >= 4 { 11 } else { 10 },
+            || poll_count.set(poll_count.get() + 1),
+            || true,
+            || {
+                read_called = true;
+                Some("leaked".to_string())
+            },
+            || restore_called = true,
+        );
+
+        assert_eq!(poll_count.get(), 4);
+        assert!(!read_called);
+        assert!(restore_called);
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn injected_copy_returns_text_and_restores_when_fresh_and_skips_when_unchanged() {
+        let poll_count = Cell::new(0usize);
+        let mut restored = false;
+        let copied = finish_injected_copy(
+            20,
+            || if poll_count.get() >= 2 { 21 } else { 20 },
+            || poll_count.set(poll_count.get() + 1),
+            || false,
+            || Some("ephemeral".to_string()),
+            || restored = true,
+        );
+        assert_eq!(poll_count.get(), 2);
+        assert!(restored);
+        assert_eq!(copied.as_deref(), Some("ephemeral"));
+
+        let mut unchanged_polls = 0usize;
+        let mut unchanged_restored = false;
+        let unchanged = finish_injected_copy(
+            30,
+            || 30,
+            || unchanged_polls += 1,
+            || false,
+            || Some("never".to_string()),
+            || unchanged_restored = true,
+        );
+        assert_eq!(unchanged_polls, CLIPBOARD_POLL_STEPS);
+        assert!(!unchanged_restored);
+        assert_eq!(unchanged, None);
+    }
+
+    #[test]
+    fn clipboard_toctou_and_post_settle_target_guards() {
+        assert!(clipboard_seq_matches(42, 42));
+        assert!(!clipboard_seq_matches(42, 43));
+
+        assert_eq!(
+            resolve_target_action(false, false, false, false, false, false),
+            TargetAction::UiaAndClipboard
+        );
+        assert_eq!(
+            resolve_target_action(false, false, false, false, true, false),
+            TargetAction::ClipboardOnly
+        );
+        assert_eq!(
+            resolve_target_action(false, false, false, true, false, false),
+            TargetAction::ClipboardOnly
+        );
+        assert_eq!(
+            resolve_target_action(false, false, false, false, false, true),
+            TargetAction::ClipboardOnly
+        );
+        assert_eq!(
+            resolve_target_action(false, true, false, false, false, false),
+            TargetAction::Ignore
+        );
+        assert_eq!(
+            resolve_target_action(true, false, false, false, true, false),
+            TargetAction::Ignore
+        );
+        assert_eq!(
+            resolve_target_action(false, false, true, false, false, false),
+            TargetAction::Ignore
+        );
     }
 }
