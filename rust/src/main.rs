@@ -11,8 +11,8 @@ use std::time::Instant;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetLastInputInfo, ReleaseCapture, SetCapture, TrackMouseEvent, LASTINPUTINFO, TME_LEAVE,
-    TRACKMOUSEEVENT,
+    GetAsyncKeyState, GetLastInputInfo, ReleaseCapture, SetCapture, TrackMouseEvent, LASTINPUTINFO,
+    TME_LEAVE, TRACKMOUSEEVENT, VK_LBUTTON, VK_RBUTTON,
 };
 use windows::Win32::UI::Input::Pointer::GetPointerType;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -73,6 +73,76 @@ const MENU_OFFSET_DIP: f32 = 14.0;
 const BUBBLE_MARGIN_DIP: f32 = 10.0;
 const BUBBLE_TAIL_OFFSET_X_DIP: f32 = 16.0;
 const BUBBLE_EST_W_DIP: f32 = 220.0;
+const TOUCH_PAD_BOTTOM_UNITS: f32 = 0.2;
+const CARD_PAN_THRESHOLD_PX: i32 = 8;
+
+fn mouse_buttons_down() -> bool {
+    unsafe {
+        ((GetAsyncKeyState(i32::from(VK_LBUTTON.0)) as u16) & 0x8000 != 0)
+            || ((GetAsyncKeyState(i32::from(VK_RBUTTON.0)) as u16) & 0x8000 != 0)
+    }
+}
+
+fn should_dismiss_menu_outside(down: bool, prev_down: bool, inside_menu: bool) -> bool {
+    down && !prev_down && !inside_menu
+}
+
+#[derive(Default)]
+struct CardTouchState {
+    pointer_id: Option<u32>,
+    start_y: i32,
+    last_y: i32,
+    panned: bool,
+}
+
+impl CardTouchState {
+    fn on_down(&mut self, pid: u32, y: i32) {
+        if self.pointer_id.is_some() {
+            return;
+        }
+        self.pointer_id = Some(pid);
+        self.start_y = y;
+        self.last_y = y;
+        self.panned = false;
+    }
+
+    fn on_update(&mut self, pid: u32, y: i32) -> Option<i32> {
+        if self.pointer_id != Some(pid) {
+            return None;
+        }
+        let dy = y - self.last_y;
+        self.last_y = y;
+        if (y - self.start_y).abs() >= CARD_PAN_THRESHOLD_PX {
+            self.panned = true;
+        }
+        Some(dy)
+    }
+
+    fn on_up(&mut self, pid: u32) -> Option<bool> {
+        if self.pointer_id != Some(pid) {
+            return None;
+        }
+        let panned = self.panned;
+        self.clear();
+        Some(panned)
+    }
+
+    fn on_capture_changed(&mut self, pid: u32) -> bool {
+        if self.pointer_id == Some(pid) {
+            self.clear();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn clear(&mut self) {
+        self.pointer_id = None;
+        self.start_y = 0;
+        self.last_y = 0;
+        self.panned = false;
+    }
+}
 
 fn mob_label(kind: MobKind) -> &'static str {
     match kind {
@@ -289,10 +359,13 @@ struct AppState {
     card_size: (u32, u32),
     card_buf_cache: Vec<u8>,
     card_shown: bool,
+    card_touch: CardTouchState,
 
     menu_open: bool,
     menu_hovered: bool,
     menu_pos: (i32, i32),
+    menu_size: (u32, u32),
+    menu_prev_btn_down: bool,
 
     epoch: Instant,
     last_frame: Instant,
@@ -381,8 +454,8 @@ impl AppState {
             if self.watcher.is_none() {
                 self.watcher = Some(spawn_selection_watcher(self.oz_win, self.sel_tx.clone()));
             }
-        } else {
-            self.watcher = None;
+        } else if let Some(watcher) = self.watcher.take() {
+            watcher.stop_async();
         }
     }
 
@@ -472,6 +545,7 @@ impl AppState {
 
     fn close_card(&mut self) {
         self.card.close();
+        self.card_touch.clear();
         self.character.social_mode = false;
         self.character.rest_lift = 0.0;
         self.card_pos = None;
@@ -504,6 +578,8 @@ impl AppState {
         let mx = (screen_x + offset).clamp(min_x, max_x);
         let my = (screen_y - mh as i32 / 2).clamp(min_y, max_y);
         self.menu_pos = (mx, my);
+        self.menu_size = (mw, mh);
+        self.menu_prev_btn_down = mouse_buttons_down();
 
         self.menu_layer
             .update_layered(self.menu_win, mx, my, mw, mh, &buf);
@@ -535,6 +611,8 @@ impl AppState {
         }
         self.menu_open = false;
         self.menu_hovered = false;
+        self.menu_size = (0, 0);
+        self.menu_prev_btn_down = false;
         hide_window(self.menu_win);
         sync_z_order(
             self.oz_win,
@@ -553,7 +631,7 @@ impl AppState {
             .metrics
             .height_above_floor_dip(self.metrics.screen_px_to_dip_y(sy), floor_y);
         let pad_x = if touch { 0.45 } else { 0.25 };
-        let pad_bottom = if touch { 0.2 } else { 0.1 };
+        let pad_bottom = if touch { TOUCH_PAD_BOTTOM_UNITS } else { 0.1 };
         let pad_top = if touch { 0.45 } else { 0.3 };
         let hw = self.character.mob.half_width();
         let h = self.character.mob.height();
@@ -770,6 +848,20 @@ impl AppState {
         if unsafe { GetCursorPos(&mut pt) }.is_err() {
             return;
         }
+        if self.menu_open {
+            let down = mouse_buttons_down();
+            let (mx, my) = self.menu_pos;
+            let (mw, mh) = self.menu_size;
+            let inside = pt.x >= mx
+                && pt.x < mx + mw as i32
+                && pt.y >= my
+                && pt.y < my + mh as i32;
+            if should_dismiss_menu_outside(down, self.menu_prev_btn_down, inside) {
+                self.close_menu();
+            } else {
+                self.menu_prev_btn_down = down;
+            }
+        }
         let pos = (pt.x, pt.y);
         if self.last_cursor_screen != Some(pos) {
             self.last_cursor_screen = Some(pos);
@@ -932,15 +1024,28 @@ impl AppState {
             .mob
             .render(&mut self.oz_surface, &root_local, &self.oz_view_proj);
 
-        // Paint alpha=1 touch hit-pad ellipse over body center (corners stay alpha=0 click-through).
+        // Compute target screen position before painting hit-pad so we can clamp to work area.
+        let (root_sx, root_sy) = self
+            .metrics
+            .world_to_screen_px(self.character.x, floor_y + self.character.lift);
+        let local_root_py = (hf * 0.5 - self.oz_local_root_y * ppu).round() as i32;
+        self.oz_win_x = root_sx - (w / 2) as i32;
+        self.oz_win_y = root_sy - local_root_py;
+
+        // Paint alpha=1 touch hit-pad ellipse over torso/head center, capped to hits_pet's
+        // lower bound and clamped to the work-area bottom so it never swallows taskbar clicks.
         let head_local = self.character.mob.head_world_pos(&root_local);
-        let body_center_y_world = (self.oz_local_root_y + head_local.y) * 0.5;
+        let mob_h = self.character.mob.height();
         let body_cx = wf * 0.5;
-        let body_cy = hf * 0.5 - body_center_y_world * ppu;
+        let body_cy = local_root_py as f32 - mob_h * 0.5 * scale * ppu;
         let pad_rx = ((self.character.mob.half_width() + 0.35) * scale * ppu).min(wf * 0.44);
-        let pad_ry = ((self.character.mob.height() * 0.55 + 0.25) * scale * ppu).min(hf * 0.42);
+        let pad_ry = ((mob_h * 0.5 + 0.25) * scale * ppu).min(hf * 0.42);
+        let hits_bottom_row =
+            (local_root_py as f32 + TOUCH_PAD_BOTTOM_UNITS * scale * ppu).floor() as i32 - 1;
+        let wa_bottom_row = (self.metrics.wa.y + self.metrics.wa.height) - self.oz_win_y - 1;
+        let max_hit_row = hits_bottom_row.min(wa_bottom_row);
         self.oz_surface
-            .paint_hit_pad_ellipse(body_cx, body_cy, pad_rx, pad_ry);
+            .paint_hit_pad_ellipse_clamped(body_cx, body_cy, pad_rx, pad_ry, max_hit_row);
 
         // Draw floating emote glyphs relative to the pet's head.
         let head_px_x = wf * 0.5 + head_local.x * ppu;
@@ -963,13 +1068,6 @@ impl AppState {
         }
 
         // Move oz_win atomically via UpdateLayeredWindow pptDst.
-        let (root_sx, root_sy) = self
-            .metrics
-            .world_to_screen_px(self.character.x, floor_y + self.character.lift);
-        let local_root_py = (hf * 0.5 - self.oz_local_root_y * ppu).round() as i32;
-        self.oz_win_x = root_sx - (w / 2) as i32;
-        self.oz_win_y = root_sy - local_root_py;
-
         self.oz_layer.update_layered(
             self.oz_win,
             self.oz_win_x,
@@ -1058,7 +1156,10 @@ unsafe extern "system" fn oz_wndproc(
             LRESULT(0)
         }
         WM_APP_SELECTION => {
-            let _ = with_app(|s| s.handle_selection_events());
+            let _ = with_app(|s| {
+                s.close_menu();
+                s.handle_selection_events();
+            });
             LRESULT(0)
         }
         WM_APP_DICT_RESULT => {
@@ -1234,6 +1335,7 @@ unsafe extern "system" fn card_wndproc(
             let px = lo_word(lparam.0 as usize);
             let py = hi_word(lparam.0 as usize);
             let _ = with_app(|s| {
+                s.close_menu();
                 s.pointer_over_ms = s.now_ms();
                 match s.card.hit_test(px, py) {
                     CardAction::Close => s.close_card(),
@@ -1245,6 +1347,73 @@ unsafe extern "system" fn card_wndproc(
                 }
             });
             LRESULT(0)
+        }
+        WM_POINTERDOWN => {
+            let pid = pointer_id_from_wparam(wparam);
+            if is_touch_or_pen_pointer(pid) {
+                let sy = hi_word(lparam.0 as usize);
+                let _ = with_app(|s| {
+                    s.close_menu();
+                    s.pointer_over_ms = s.now_ms();
+                    s.card_touch.on_down(pid, sy);
+                });
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_POINTERUPDATE => {
+            let pid = pointer_id_from_wparam(wparam);
+            let is_active = with_app(|s| s.card_touch.pointer_id == Some(pid)).unwrap_or(false);
+            if is_active || is_touch_or_pen_pointer(pid) {
+                let sy = hi_word(lparam.0 as usize);
+                let _ = with_app(|s| {
+                    s.pointer_over_ms = s.now_ms();
+                    if let Some(dy) = s.card_touch.on_update(pid, sy) {
+                        if dy != 0 {
+                            s.card.scroll(-dy as f32);
+                            s.render_and_present_card();
+                        }
+                    }
+                });
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_POINTERUP => {
+            let pid = pointer_id_from_wparam(wparam);
+            let is_active = with_app(|s| s.card_touch.pointer_id == Some(pid)).unwrap_or(false);
+            if is_active || is_touch_or_pen_pointer(pid) {
+                let sx = lo_word(lparam.0 as usize);
+                let sy = hi_word(lparam.0 as usize);
+                let _ = with_app(|s| {
+                    s.pointer_over_ms = s.now_ms();
+                    if s.card_touch.on_up(pid) == Some(false) {
+                        let (px, py) = s
+                            .card_pos
+                            .map(|(cx, cy)| (sx - cx, sy - cy))
+                            .unwrap_or((sx, sy));
+                        match s.card.hit_test(px, py) {
+                            CardAction::Close => s.close_card(),
+                            CardAction::ToggleMore => {
+                                s.card.toggle_more();
+                                s.render_and_present_card();
+                            }
+                            CardAction::None => {}
+                        }
+                    }
+                });
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_POINTERCAPTURECHANGED => {
+            let pid = pointer_id_from_wparam(wparam);
+            // Clear unconditionally without gating on GetPointerType so input never wedges.
+            let cleared = with_app(|s| s.card_touch.on_capture_changed(pid)).unwrap_or(false);
+            if cleared || is_touch_or_pen_pointer(pid) {
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
             let _ = with_app(|s| s.pointer_over_ms = s.now_ms());
@@ -1414,9 +1583,12 @@ fn main() {
         card_size: (0, 0),
         card_buf_cache: Vec::new(),
         card_shown: false,
+        card_touch: CardTouchState::default(),
         menu_open: false,
         menu_hovered: false,
         menu_pos: (0, 0),
+        menu_size: (0, 0),
+        menu_prev_btn_down: false,
         epoch: now,
         last_frame: now,
         current_fps: 0,
@@ -1450,7 +1622,7 @@ fn main() {
 
     let mut msg = MSG::default();
     unsafe {
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -1463,4 +1635,48 @@ fn main() {
     APP.with(|cell| {
         let _ = cell.borrow_mut().take();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_outside_dismiss_uses_rising_edge_only() {
+        // Rising edge outside closes the menu.
+        assert!(should_dismiss_menu_outside(true, false, false));
+        // Button held down (e.g. long-press that opened menu) does not close it.
+        assert!(!should_dismiss_menu_outside(true, true, false));
+        // Press inside menu does not close it via outside dismiss.
+        assert!(!should_dismiss_menu_outside(true, false, true));
+        // Release or idle never closes it.
+        assert!(!should_dismiss_menu_outside(false, true, false));
+        assert!(!should_dismiss_menu_outside(false, false, false));
+    }
+
+    #[test]
+    fn card_touch_pan_scrolls_suppresses_tap_and_clears_on_capture_loss() {
+        let mut t = CardTouchState::default();
+
+        // Small tap under threshold reports panned=false.
+        t.on_down(7, 100);
+        assert_eq!(t.on_update(7, 104), Some(4));
+        assert_eq!(t.on_up(7), Some(false));
+
+        // Pan >= 8px tracks delta and suppresses tap on release.
+        t.on_down(9, 200);
+        assert_eq!(t.on_update(9, 195), Some(-5));
+        assert_eq!(t.on_update(9, 190), Some(-5));
+        assert_eq!(t.on_up(9), Some(true));
+
+        // Unrelated pointer id is ignored.
+        t.on_down(3, 50);
+        assert_eq!(t.on_update(4, 99), None);
+        assert_eq!(t.on_up(4), None);
+
+        // Capture loss clears active pointer cleanly.
+        assert!(t.on_capture_changed(3));
+        assert_eq!(t.pointer_id, None);
+        assert!(!t.on_capture_changed(3));
+    }
 }

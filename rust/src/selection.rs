@@ -231,8 +231,8 @@ pub struct WatcherHandle {
     worker_thread: Option<JoinHandle<()>>,
 }
 
-impl Drop for WatcherHandle {
-    fn drop(&mut self) {
+impl WatcherHandle {
+    fn signal_and_join_hook(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(tid) = self.hook_thread_id.take() {
             unsafe {
@@ -242,6 +242,33 @@ impl Drop for WatcherHandle {
         if let Some(handle) = self.hook_thread.take() {
             let _ = handle.join();
         }
+    }
+
+    /// Stops the mouse hook synchronously (so rapid off/on toggles never overlap hooks)
+    /// and reaps the dispatcher and worker threads on a short-lived background thread
+    /// so the UI thread never blocks waiting for an in-flight UIA/clipboard call.
+    pub fn stop_async(mut self) {
+        self.signal_and_join_hook();
+        let disp = self.dispatcher_thread.take();
+        let worker = self.worker_thread.take();
+        if disp.is_some() || worker.is_some() {
+            let _ = thread::Builder::new()
+                .name("oz-watcher-reaper".into())
+                .spawn(move || {
+                    if let Some(h) = disp {
+                        let _ = h.join();
+                    }
+                    if let Some(h) = worker {
+                        let _ = h.join();
+                    }
+                });
+        }
+    }
+}
+
+impl Drop for WatcherHandle {
+    fn drop(&mut self) {
+        self.signal_and_join_hook();
         if let Some(handle) = self.dispatcher_thread.take() {
             let _ = handle.join();
         }
@@ -263,7 +290,7 @@ unsafe extern "system" fn low_level_mouse_proc(
 ) -> LRESULT {
     if n_code >= 0 {
         let msg = w_param.0 as u32;
-        if msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP {
+        if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) && l_param.0 != 0 {
             let info = &*(l_param.0 as *const MSLLHOOKSTRUCT);
             let is_down = msg == WM_LBUTTONDOWN;
             let now_ms = HOOK_EPOCH.with(|epoch| {
@@ -552,6 +579,7 @@ fn run_worker_thread(
         let cursor_pid = window_pid(cursor_hwnd);
 
         let action = resolve_target_action(
+            fg_pid,
             is_ignored_hwnd(down_hwnd, ignore_pid),
             is_ignored_hwnd(cursor_hwnd, ignore_pid),
             ignore_pid > 0 && fg_pid == ignore_pid,
@@ -639,6 +667,7 @@ enum TargetAction {
 }
 
 fn resolve_target_action(
+    fg_pid: u32,
     down_ignored: bool,
     cursor_ignored: bool,
     fg_ignored: bool,
@@ -646,7 +675,7 @@ fn resolve_target_action(
     cursor_gecko: bool,
     fg_gecko: bool,
 ) -> TargetAction {
-    if down_ignored || cursor_ignored || fg_ignored {
+    if fg_pid == 0 || down_ignored || cursor_ignored || fg_ignored {
         TargetAction::Ignore
     } else if down_gecko || cursor_gecko || fg_gecko {
         TargetAction::ClipboardOnly
@@ -731,8 +760,22 @@ fn query_process_name(pid: u32) -> Option<String> {
     }
 }
 
+fn is_uia_blocked_identity(pid: u32, proc_name: Option<&str>) -> bool {
+    if pid == 0 {
+        return true;
+    }
+    match proc_name {
+        Some(name) => is_gecko_browser(name),
+        None => true,
+    }
+}
+
 fn pid_is_gecko(pid: u32) -> bool {
-    query_process_name(pid).is_some_and(|name| is_gecko_browser(&name))
+    if pid == 0 {
+        return true;
+    }
+    let name = query_process_name(pid);
+    is_uia_blocked_identity(pid, name.as_deref())
 }
 
 fn window_class_name(hwnd: HWND) -> Option<String> {
@@ -1364,32 +1407,66 @@ mod tests {
         assert!(!clipboard_seq_matches(42, 43));
 
         assert_eq!(
-            resolve_target_action(false, false, false, false, false, false),
+            resolve_target_action(0, false, false, false, false, false, false),
+            TargetAction::Ignore
+        );
+        assert_eq!(
+            resolve_target_action(100, false, false, false, false, false, false),
             TargetAction::UiaAndClipboard
         );
         assert_eq!(
-            resolve_target_action(false, false, false, false, true, false),
+            resolve_target_action(100, false, false, false, false, true, false),
             TargetAction::ClipboardOnly
         );
         assert_eq!(
-            resolve_target_action(false, false, false, true, false, false),
+            resolve_target_action(100, false, false, false, true, false, false),
             TargetAction::ClipboardOnly
         );
         assert_eq!(
-            resolve_target_action(false, false, false, false, false, true),
+            resolve_target_action(100, false, false, false, false, false, true),
             TargetAction::ClipboardOnly
         );
         assert_eq!(
-            resolve_target_action(false, true, false, false, false, false),
+            resolve_target_action(100, false, true, false, false, false, false),
             TargetAction::Ignore
         );
         assert_eq!(
-            resolve_target_action(true, false, false, false, true, false),
+            resolve_target_action(100, true, false, false, false, true, false),
             TargetAction::Ignore
         );
         assert_eq!(
-            resolve_target_action(false, false, true, false, false, false),
+            resolve_target_action(100, false, false, true, false, false, false),
             TargetAction::Ignore
+        );
+    }
+
+    #[test]
+    fn pid_is_gecko_fails_closed_for_zero_and_unknown_identity() {
+        assert!(pid_is_gecko(0));
+        assert!(is_uia_blocked_identity(0, Some("notepad.exe")));
+        assert!(is_uia_blocked_identity(1234, None));
+        assert!(is_uia_blocked_identity(1234, Some("firefox.exe")));
+        assert!(!is_uia_blocked_identity(1234, Some("notepad.exe")));
+    }
+
+    #[test]
+    fn watcher_stop_async_does_not_block_on_slow_worker() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker = thread::spawn(|| {
+            thread::sleep(Duration::from_millis(350));
+        });
+        let handle = WatcherHandle {
+            stop,
+            hook_thread_id: None,
+            hook_thread: None,
+            dispatcher_thread: None,
+            worker_thread: Some(worker),
+        };
+        let start = Instant::now();
+        handle.stop_async();
+        assert!(
+            start.elapsed() < Duration::from_millis(150),
+            "stop_async should not block waiting for slow worker"
         );
     }
 }

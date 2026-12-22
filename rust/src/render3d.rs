@@ -449,8 +449,23 @@ impl Surface {
     }
 
     pub fn paint_hit_pad_ellipse(&mut self, cx: f32, cy: f32, rx: f32, ry: f32) {
+        if self.height == 0 {
+            return;
+        }
+        self.paint_hit_pad_ellipse_clamped(cx, cy, rx, ry, (self.height - 1) as i32);
+    }
+
+    pub fn paint_hit_pad_ellipse_clamped(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        max_y_inclusive: i32,
+    ) {
         if self.width == 0
             || self.height == 0
+            || max_y_inclusive < 0
             || !cx.is_finite()
             || !cy.is_finite()
             || rx <= 0.0
@@ -462,7 +477,13 @@ impl Surface {
         let min_x = (cx - rx).floor().max(0.0) as i32;
         let max_x = (cx + rx).ceil().min((self.width - 1) as f32) as i32;
         let min_y = (cy - ry).floor().max(0.0) as i32;
-        let max_y = (cy + ry).ceil().min((self.height - 1) as f32) as i32;
+        let max_y = (cy + ry)
+            .ceil()
+            .min((self.height - 1) as f32)
+            .min(max_y_inclusive as f32) as i32;
+        if max_y < min_y {
+            return;
+        }
 
         for y in min_y..=max_y {
             let dy = (y as f32 + 0.5 - cy) / ry;
@@ -755,6 +776,24 @@ mod tests {
         assert_eq!(pixel(&surface, 30, 32), [10, 20, 200, 255]);
         assert_eq!(pixel(&surface, 0, 0), [0, 0, 0, 0]);
         assert_eq!(pixel(&surface, 63, 63), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn hit_pad_clamped_respects_max_y_row() {
+        let mut surface = Surface::new(64, 64);
+        surface.paint_hit_pad_ellipse_clamped(32.0, 32.0, 20.0, 24.0, 40);
+
+        assert_eq!(pixel(&surface, 32, 32), [0, 0, 0, 1]);
+        assert_eq!(pixel(&surface, 32, 40), [0, 0, 0, 1]);
+        for y in 41..64 {
+            for x in 0..64 {
+                assert_eq!(
+                    pixel(&surface, x, y)[3],
+                    0,
+                    "expected row {y} col {x} to stay click-through below max_y=40"
+                );
+            }
+        }
     }
 
     #[test]
