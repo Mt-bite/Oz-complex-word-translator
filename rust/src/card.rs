@@ -8,10 +8,8 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 
 use crate::dictionary::{DictEntry, LookupError, Meaning};
-use crate::render3d::Texture;
-use crate::text_dwrite::{
-    blend_premul_pixel, measure_text_layout, PremulCanvas, TextHAlign, TextStyle, TextVAlign,
-};
+use crate::render3d::{blend_premul_pixel_slice as blend_premul_pixel, Texture};
+use crate::text_dwrite::{measure_text_layout, PremulCanvas, TextHAlign, TextStyle, TextVAlign};
 
 const BANNER_CLEAN_PNG: &[u8] = include_bytes!("../../assets/ui/oz-banner-clean.png");
 const BANNER_TOP_PNG: &[u8] = include_bytes!("../../assets/ui/oz-banner-top.png");
@@ -606,7 +604,7 @@ impl CardState {
         ex_style: &TextStyle<'_>,
         s: f32,
     ) -> ExtraLayout {
-        let indent = 16.0 * s;
+        let indent = 22.0 * s;
         let def_w = (content_w - indent).max(16.0);
         let mut items = Vec::new();
         let mut total_h = 0.0f32;
@@ -668,7 +666,7 @@ impl CardState {
         ex_style: &TextStyle<'_>,
         s: f32,
     ) {
-        let indent = 16.0 * s;
+        let indent = 22.0 * s;
         let def_w = (content_w - indent).max(16.0);
         canvas.push_clip(x, y, content_w, extra.visible_h);
         let mut cursor_y = y - self.scroll_offset;
@@ -707,6 +705,8 @@ impl CardState {
     }
 
     fn render_scroll(&mut self, s: f32) {
+        self.close_rect = None;
+        self.more_rect = None;
         let w_px = (SCROLL_WIDTH_DIP * s).round().max(1.0) as u32;
         let pad_top = SCROLL_TEXT_PAD_TOP_DIP * s;
         let pad_right = SCROLL_TEXT_PAD_RIGHT_DIP * s;
@@ -891,6 +891,8 @@ impl CardState {
     }
 
     fn render_bubble(&mut self, s: f32) {
+        self.close_rect = None;
+        self.more_rect = None;
         let pad_top = if self.loading {
             BUBBLE_LOAD_PAD_Y_DIP * s
         } else {

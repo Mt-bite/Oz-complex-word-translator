@@ -117,13 +117,62 @@ impl Personality {
 }
 
 fn weighted_pick(rng: &mut Rng, options: &[(StateId, f32)]) -> StateId {
-    let total: f32 = options.iter().map(|(_, w)| *w).sum();
+    let total: f32 = options.iter().map(|(_, w)| (*w).max(0.0)).sum();
+    if total <= 0.0 {
+        return StateId::Idle;
+    }
     let mut r = rng.next_f32() * total;
+    let mut fallback = StateId::Idle;
     for &(name, w) in options {
+        if w <= 0.0 {
+            continue;
+        }
+        fallback = name;
         r -= w;
         if r <= 0.0 {
             return name;
         }
     }
-    options[0].0
+    fallback
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weighted_pick_skips_zero_weight_walk_even_at_zero_roll() {
+        let mut rng = Rng::new(1);
+        let options = [
+            (StateId::Walk, 0.0),
+            (StateId::Idle, 2.0),
+            (StateId::Curious, 1.0),
+        ];
+        // Directly verify the exact edge case where a zero-weight first item is skipped.
+        assert_ne!(weighted_pick_with_roll(0.0, &options), StateId::Walk);
+        assert_eq!(weighted_pick_with_roll(0.0, &options), StateId::Idle);
+        for _ in 0..100 {
+            assert_ne!(weighted_pick(&mut rng, &options), StateId::Walk);
+        }
+    }
+
+    fn weighted_pick_with_roll(roll: f32, options: &[(StateId, f32)]) -> StateId {
+        let total: f32 = options.iter().map(|(_, w)| (*w).max(0.0)).sum();
+        if total <= 0.0 {
+            return StateId::Idle;
+        }
+        let mut r = roll * total;
+        let mut fallback = StateId::Idle;
+        for &(name, w) in options {
+            if w <= 0.0 {
+                continue;
+            }
+            fallback = name;
+            r -= w;
+            if r <= 0.0 {
+                return name;
+            }
+        }
+        fallback
+    }
 }

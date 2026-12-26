@@ -2,6 +2,8 @@
 
 use std::ffi::c_void;
 
+pub use oz_complex_word_translator::to_wide_nul;
+
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
@@ -18,8 +20,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, LoadCursorW, RegisterClassExW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, HICON, HWND_TOPMOST,
     IDC_ARROW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SW_HIDE,
-    SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, WNDCLASSEXW, WNDPROC,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, UPDATE_LAYERED_WINDOW_FLAGS,
+    WNDCLASSEXW, WNDPROC, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,10 +31,6 @@ pub struct WorkArea {
     pub y: i32,
     pub width: i32,
     pub height: i32,
-}
-
-pub fn to_wide_nul(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// Enable Per-Monitor V2 DPI awareness before creating any windows.
@@ -278,6 +277,27 @@ impl LayeredSurface {
                 COLORREF(0),
                 Some(&blend),
                 ULW_ALPHA,
+            );
+        }
+    }
+
+    /// Repositions a layered window without copying or re-uploading its pixel buffer.
+    pub fn move_layered(&self, hwnd: HWND, x: i32, y: i32) {
+        if hwnd.0.is_null() {
+            return;
+        }
+        let pt_dst = POINT { x, y };
+        unsafe {
+            let _ = UpdateLayeredWindow(
+                hwnd,
+                None,
+                Some(&pt_dst),
+                None,
+                HDC::default(),
+                None,
+                COLORREF(0),
+                None,
+                UPDATE_LAYERED_WINDOW_FLAGS(0),
             );
         }
     }

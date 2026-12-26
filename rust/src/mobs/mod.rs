@@ -311,10 +311,7 @@ pub(crate) fn clamp01(x: f32) -> f32 {
     x.clamp(0.0, 1.0)
 }
 
-#[inline]
-pub(crate) fn damp(cur: f32, target: f32, rate: f32, dt: f32) -> f32 {
-    cur + (target - cur) * (1.0 - (-rate * dt).exp())
-}
+pub(crate) use crate::damp;
 
 /// Euler XYZ rotation matching Three.js default `Object3D.rotation` (`Rx * Ry * Rz`).
 #[inline]
@@ -399,6 +396,14 @@ fn gltf_image_to_texture(img: &gltf::image::Data) -> Texture {
             };
         }
     };
+    let needed = pixel_count.saturating_mul(4);
+    if img.width == 0 || img.height == 0 || needed == 0 || rgba.len() < needed {
+        return Texture {
+            width: 1,
+            height: 1,
+            rgba: vec![255, 255, 255, 255],
+        };
+    }
     Texture {
         width: img.width,
         height: img.height,

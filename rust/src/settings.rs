@@ -1,4 +1,6 @@
+use crate::to_wide_nul;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
@@ -105,7 +107,7 @@ pub fn parse_settings(json: &str) -> Settings {
         .and_then(|v| v.as_f64())
         .filter(|v| v.is_finite())
     {
-        settings.walk_speed = v;
+        settings.walk_speed = v.clamp(0.1, 5.0);
     }
     if let Some(v) = map.get("idleSleepMin").and_then(json_to_u32) {
         settings.idle_sleep_min = v;
@@ -148,7 +150,22 @@ fn save_settings_to(path: &Path, s: &Settings) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(s).map_err(std::io::Error::other)?;
-    std::fs::write(path, json)
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 pub fn load_settings() -> Settings {
@@ -167,10 +184,6 @@ impl Drop for RegKey {
             let _ = RegCloseKey(self.0);
         }
     }
-}
-
-fn to_wide_nul(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn win32_result(err: WIN32_ERROR) -> std::io::Result<()> {
@@ -424,6 +437,25 @@ mod tests {
         save_settings_to(&file, &custom).expect("save settings");
         assert_eq!(load_settings_from(&file), custom);
 
+        let updated = Settings {
+            mob: MobKind::Raven,
+            pet_size: 145,
+            walk_speed: 2.0,
+            ..custom
+        };
+        save_settings_to(&file, &updated).expect("overwrite settings atomically");
+        assert_eq!(load_settings_from(&file), updated);
+        let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+        assert!(!tmp.exists(), "temp file should be renamed away after save");
+
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn settings_clamps_walk_speed_to_safe_range() {
+        assert_eq!(parse_settings(r#"{"walkSpeed": 0.0}"#).walk_speed, 0.1);
+        assert_eq!(parse_settings(r#"{"walkSpeed": -3.0}"#).walk_speed, 0.1);
+        assert_eq!(parse_settings(r#"{"walkSpeed": 99.0}"#).walk_speed, 5.0);
+        assert_eq!(parse_settings(r#"{"walkSpeed": 1.5}"#).walk_speed, 1.5);
     }
 }

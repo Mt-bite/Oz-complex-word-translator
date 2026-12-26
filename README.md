@@ -1,14 +1,14 @@
 # Oz Complex Word Translator
 
-An interactive 3D desktop companion (Oz the Raven, plus Bee and Axolotl) that automatically looks up and explains complex English words whenever you highlight text.
+A lightweight native Windows desktop companion (Oz the Raven, plus Bee and Axolotl) written in Rust that automatically looks up and explains complex English words whenever you highlight text.
 
 ## Download (Windows)
 
-No Node.js or coding setup required:
+No runtime or setup required:
 
 1. Go to the [**Latest Release**](https://github.com/Mt-bite/Oz-complex-word-translator/releases/latest).
-2. Download **`Oz-Complex-Word-Translator-Setup-1.0.0.exe`**.
-3. Double-click the downloaded `.exe` to install and launch Oz.
+2. Download **`Oz-Complex-Word-Translator.exe`**.
+3. Double-click the downloaded `.exe` to launch Oz.
    - *Note:* Because the app is not code-signed with a paid certificate yet, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
 
 ## How to Use
@@ -19,16 +19,16 @@ No Node.js or coding setup required:
 
 ## Build From Source (Developers)
 
-```bash
-npm install
-npm start
+Requires a stable Rust toolchain on Windows:
+
+```powershell
+cargo test --manifest-path rust/Cargo.toml
+cargo build --release --manifest-path rust/Cargo.toml
 ```
 
-Package Windows installers locally into `release/`:
+The release executable is written to `rust/target/release/oz-complex-word-translator.exe`.
 
-```bash
-npm run dist:win
-```
+Official release builds run on GitHub Actions with `OZ_REQUIRE_RESOURCES=1` and MSVC so the icon and Windows version metadata are always embedded.
 
 ## License
 

@@ -38,6 +38,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../assets/icon.ico");
     println!("cargo:rerun-if-env-changed=PATH");
     println!("cargo:rerun-if-env-changed=CARGO_CFG_TARGET_ENV");
+    println!("cargo:rerun-if-env-changed=OZ_REQUIRE_RESOURCES");
 
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if find_resource_compiler(&target_env) {
@@ -50,6 +51,10 @@ fn main() {
         res.set("ProductVersion", "1.0.0");
         res.set("LegalCopyright", "MIT");
         res.compile().expect("failed to compile Windows resources");
+    } else if env::var("OZ_REQUIRE_RESOURCES").as_deref() == Ok("1") {
+        panic!(
+            "resource compiler for target_env='{target_env}' not found; required for release builds"
+        );
     } else {
         println!(
             "cargo:warning=resource compiler for target_env='{target_env}' not found; skipping icon/VERSIONINFO embed"

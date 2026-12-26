@@ -27,8 +27,7 @@ use windows::Win32::Graphics::Imaging::{
     WICBitmapCacheOnLoad, WICBitmapLockRead, WICRect,
 };
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_APARTMENTTHREADED,
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,15 +75,8 @@ impl<'a> TextStyle<'a> {
     }
 }
 
-struct ComGuard(bool);
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        if self.0 {
-            unsafe { CoUninitialize() };
-        }
-    }
-}
+use crate::render3d::blend_premul_pixel_slice as blend_premul_pixel;
+use crate::{to_wide_nul, ComGuard};
 
 struct DWriteContext {
     wic: IWICImagingFactory,
@@ -231,10 +223,6 @@ fn with_ctx<R, F: FnOnce(&DWriteContext) -> R>(f: F) -> Option<R> {
     })
 }
 
-fn to_wide_nul(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 fn font_has_char(dwrite: &IDWriteFactory, family: &str, ch: char, style: &TextStyle<'_>) -> bool {
     let mut collection = None;
     if unsafe { dwrite.GetSystemFontCollection(&mut collection, false) }.is_err() {
@@ -304,47 +292,6 @@ fn color_f(rgb: [u8; 3], alpha: f32) -> D2D1_COLOR_F {
     }
 }
 
-#[inline]
-pub(crate) fn blend_premul_pixel(
-    dst: &mut [u8],
-    dst_w: u32,
-    dst_h: u32,
-    x: i32,
-    y: i32,
-    b: u8,
-    g: u8,
-    r: u8,
-    a: u8,
-) {
-    if a == 0 || x < 0 || y < 0 || (x as u32) >= dst_w || (y as u32) >= dst_h {
-        return;
-    }
-    let idx = ((y as usize) * (dst_w as usize) + (x as usize)) * 4;
-    if idx + 3 >= dst.len() {
-        return;
-    }
-    let sa = a as u32;
-    let sb = b.min(a) as u32;
-    let sg = g.min(a) as u32;
-    let sr = r.min(a) as u32;
-    let inv_a = 255 - sa;
-
-    let db = dst[idx] as u32;
-    let dg = dst[idx + 1] as u32;
-    let dr = dst[idx + 2] as u32;
-    let da = dst[idx + 3] as u32;
-
-    let oa = (sa + (da * inv_a + 127) / 255).min(255);
-    let ob = (sb + (db * inv_a + 127) / 255).min(oa);
-    let og = (sg + (dg * inv_a + 127) / 255).min(oa);
-    let or = (sr + (dr * inv_a + 127) / 255).min(oa);
-
-    dst[idx] = ob as u8;
-    dst[idx + 1] = og as u8;
-    dst[idx + 2] = or as u8;
-    dst[idx + 3] = oa as u8;
-}
-
 fn composite_wic_bitmap(
     bitmap: &IWICBitmap,
     src_w: u32,
@@ -407,6 +354,18 @@ pub(crate) struct PremulCanvas {
     height: u32,
     rt: ID2D1RenderTarget,
     bitmap: IWICBitmap,
+    finished: bool,
+}
+
+impl Drop for PremulCanvas {
+    fn drop(&mut self) {
+        if !self.finished {
+            unsafe {
+                let _ = self.rt.EndDraw(None, None);
+            }
+            self.finished = true;
+        }
+    }
 }
 
 impl PremulCanvas {
@@ -426,6 +385,7 @@ impl PremulCanvas {
             height,
             bitmap,
             rt,
+            finished: false,
         })
     }
 
@@ -602,13 +562,14 @@ impl PremulCanvas {
     }
 
     pub(crate) fn finish_composite_onto(
-        self,
+        mut self,
         dst: &mut [u8],
         dst_w: u32,
         dst_h: u32,
         dst_x: i32,
         dst_y: i32,
     ) {
+        self.finished = true;
         unsafe {
             if self.rt.EndDraw(None, None).is_err() {
                 return;

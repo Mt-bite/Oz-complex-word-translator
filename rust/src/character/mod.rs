@@ -26,10 +26,7 @@ const THROW_SPEED: f32 = 3.5;
 /// Gaze plane distance in front of the pet (`PointerDirector.js`).
 const GAZE_DEPTH: f32 = 4.0;
 
-#[inline]
-fn damp(cur: f32, target: f32, rate: f32, dt: f32) -> f32 {
-    cur + (target - cur) * (1.0 - (-rate * dt).exp())
-}
+use crate::damp;
 
 fn damp_pose(cur: &mut Pose, target: &Pose, rate: f32, dt: f32) {
     let a = 1.0 - (-rate * dt).exp();

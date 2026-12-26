@@ -277,7 +277,10 @@ impl Texture {
     }
 
     pub fn sample_nearest(&self, u: f32, v: f32) -> [u8; 4] {
-        if self.width == 0 || self.height == 0 || self.rgba.len() < 4 {
+        let needed = (self.width as usize)
+            .saturating_mul(self.height as usize)
+            .saturating_mul(4);
+        if self.width == 0 || self.height == 0 || needed == 0 || self.rgba.len() < needed {
             return [255, 255, 255, 255];
         }
         let u_c = if u.is_finite() { u.clamp(0.0, 1.0) } else { 0.0 };
@@ -368,6 +371,47 @@ fn edge(ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32) -> f32 {
     (bx - ax) * (py - ay) - (by - ay) * (px - ax)
 }
 
+#[inline]
+pub(crate) fn blend_premul_pixel_slice(
+    dst: &mut [u8],
+    dst_w: u32,
+    dst_h: u32,
+    x: i32,
+    y: i32,
+    b: u8,
+    g: u8,
+    r: u8,
+    a: u8,
+) {
+    if a == 0 || x < 0 || y < 0 || (x as u32) >= dst_w || (y as u32) >= dst_h {
+        return;
+    }
+    let idx = ((y as usize) * (dst_w as usize) + (x as usize)) * 4;
+    if idx + 3 >= dst.len() {
+        return;
+    }
+    let sa = a as u32;
+    let sb = b.min(a) as u32;
+    let sg = g.min(a) as u32;
+    let sr = r.min(a) as u32;
+    let inv_a = 255 - sa;
+
+    let db = dst[idx] as u32;
+    let dg = dst[idx + 1] as u32;
+    let dr = dst[idx + 2] as u32;
+    let da = dst[idx + 3] as u32;
+
+    let oa = (sa + (da * inv_a + 127) / 255).min(255);
+    let ob = (sb + (db * inv_a + 127) / 255).min(oa);
+    let og = (sg + (dg * inv_a + 127) / 255).min(oa);
+    let or = (sr + (dr * inv_a + 127) / 255).min(oa);
+
+    dst[idx] = ob as u8;
+    dst[idx + 1] = og as u8;
+    dst[idx + 2] = or as u8;
+    dst[idx + 3] = oa as u8;
+}
+
 impl Surface {
     pub fn new(width: u32, height: u32) -> Self {
         let count = (width as usize).saturating_mul(height as usize);
@@ -385,35 +429,28 @@ impl Surface {
     }
 
     pub fn blend_premul_pixel(&mut self, x: i32, y: i32, b: u8, g: u8, r: u8, a: u8) {
-        if a == 0 || x < 0 || y < 0 || (x as u32) >= self.width || (y as u32) >= self.height {
-            return;
-        }
-        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
-        let sa = a as u32;
-        let sb = b.min(a) as u32;
-        let sg = g.min(a) as u32;
-        let sr = r.min(a) as u32;
-        let inv_a = 255 - sa;
-
-        let db = self.bgra[idx] as u32;
-        let dg = self.bgra[idx + 1] as u32;
-        let dr = self.bgra[idx + 2] as u32;
-        let da = self.bgra[idx + 3] as u32;
-
-        let oa = (sa + (da * inv_a + 127) / 255).min(255);
-        let ob = (sb + (db * inv_a + 127) / 255).min(oa);
-        let og = (sg + (dg * inv_a + 127) / 255).min(oa);
-        let or = (sr + (dr * inv_a + 127) / 255).min(oa);
-
-        self.bgra[idx] = ob as u8;
-        self.bgra[idx + 1] = og as u8;
-        self.bgra[idx + 2] = or as u8;
-        self.bgra[idx + 3] = oa as u8;
+        blend_premul_pixel_slice(&mut self.bgra, self.width, self.height, x, y, b, g, r, a);
     }
 
     pub fn draw_shadow_ellipse(&mut self, cx: f32, cy: f32, rx: f32, ry: f32, opacity: f32) {
+        if self.height == 0 {
+            return;
+        }
+        self.draw_shadow_ellipse_clamped(cx, cy, rx, ry, opacity, (self.height - 1) as i32);
+    }
+
+    pub fn draw_shadow_ellipse_clamped(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        opacity: f32,
+        max_y_inclusive: i32,
+    ) {
         if self.width == 0
             || self.height == 0
+            || max_y_inclusive < 0
             || !cx.is_finite()
             || !cy.is_finite()
             || rx <= 0.0
@@ -426,7 +463,13 @@ impl Surface {
         let min_x = (cx - rx).floor().max(0.0) as i32;
         let max_x = (cx + rx).ceil().min((self.width - 1) as f32) as i32;
         let min_y = (cy - ry).floor().max(0.0) as i32;
-        let max_y = (cy + ry).ceil().min((self.height - 1) as f32) as i32;
+        let max_y = (cy + ry)
+            .ceil()
+            .min((self.height - 1) as f32)
+            .min(max_y_inclusive as f32) as i32;
+        if max_y < min_y {
+            return;
+        }
 
         for y in min_y..=max_y {
             let dy = (y as f32 + 0.5 - cy) / ry;
@@ -446,13 +489,6 @@ impl Surface {
                 }
             }
         }
-    }
-
-    pub fn paint_hit_pad_ellipse(&mut self, cx: f32, cy: f32, rx: f32, ry: f32) {
-        if self.height == 0 {
-            return;
-        }
-        self.paint_hit_pad_ellipse_clamped(cx, cy, rx, ry, (self.height - 1) as i32);
     }
 
     pub fn paint_hit_pad_ellipse_clamped(
@@ -749,7 +785,7 @@ mod tests {
         let quad = make_quad(0.0, 0.8);
         surface.draw_mesh(&quad, &Mat4::identity(), &vp, &[tex]);
         surface.draw_shadow_ellipse(32.0, 48.0, 20.0, 8.0, 0.28);
-        surface.paint_hit_pad_ellipse(32.0, 32.0, 28.0, 28.0);
+        surface.paint_hit_pad_ellipse_clamped(32.0, 32.0, 28.0, 28.0, 63);
 
         let mut any_opaque_or_semi = false;
         for chunk in surface.bgra.chunks_exact(4) {
@@ -770,7 +806,7 @@ mod tests {
         let mut surface = Surface::new(64, 64);
         // Write one opaque pixel inside the pad ellipse.
         surface.blend_premul_pixel(30, 32, 10, 20, 200, 255);
-        surface.paint_hit_pad_ellipse(32.0, 32.0, 16.0, 16.0);
+        surface.paint_hit_pad_ellipse_clamped(32.0, 32.0, 16.0, 16.0, 63);
 
         assert_eq!(pixel(&surface, 32, 32), [0, 0, 0, 1]);
         assert_eq!(pixel(&surface, 30, 32), [10, 20, 200, 255]);
@@ -890,5 +926,32 @@ mod tests {
         assert_eq!(tex.height, 1);
         assert_eq!(tex.sample_nearest(0.1, 0.5), [255, 0, 0, 255]);
         assert_eq!(tex.sample_nearest(0.9, 0.5), [0, 128, 255, 128]);
+    }
+
+    #[test]
+    fn shadow_ellipse_clamped_respects_max_y_row() {
+        let mut surface = Surface::new(64, 64);
+        surface.draw_shadow_ellipse_clamped(32.0, 48.0, 20.0, 20.0, 0.5, 40);
+
+        assert!(pixel(&surface, 32, 36)[3] > 0);
+        for y in 41..64 {
+            for x in 0..64 {
+                assert_eq!(
+                    pixel(&surface, x, y)[3],
+                    0,
+                    "expected shadow row {y} col {x} to stay transparent below max_y=40"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sample_nearest_handles_truncated_texture_without_panic() {
+        let tex = Texture {
+            width: 4,
+            height: 4,
+            rgba: vec![1, 2, 3, 255],
+        };
+        assert_eq!(tex.sample_nearest(0.9, 0.9), [255, 255, 255, 255]);
     }
 }

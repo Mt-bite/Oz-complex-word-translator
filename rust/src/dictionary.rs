@@ -1,3 +1,4 @@
+use crate::to_wide_nul;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use windows::core::PCWSTR;
@@ -12,7 +13,9 @@ const API_HOST: &str = "api.dictionaryapi.dev";
 const API_PATH_PREFIX: &str = "/api/v2/entries/en/";
 const CACHE_LIMIT: usize = 500;
 const MAX_SENSES_PER_POS: usize = 3;
-const HTTP_TIMEOUT_MS: i32 = 5000;
+const HTTP_CONNECT_TIMEOUT_MS: i32 = 3000;
+const HTTP_IO_TIMEOUT_MS: i32 = 4000;
+const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sense {
@@ -274,8 +277,12 @@ fn percent_encode_component(s: &str) -> String {
     out
 }
 
-fn to_wide_nul(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
+fn append_bounded_chunk(body: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
+    if body.len().saturating_add(chunk.len()) > limit {
+        return false;
+    }
+    body.extend_from_slice(chunk);
+    true
 }
 
 struct WinHttpHandle(*mut core::ffi::c_void);
@@ -300,7 +307,7 @@ impl Drop for WinHttpHandle {
     }
 }
 
-fn fetch_word_winhttp(word: &str) -> FetchOutcome {
+fn open_winhttp_session() -> Option<WinHttpHandle> {
     let agent_w = to_wide_nul("Oz-Complex-Word-Translator/1.0");
     let session = WinHttpHandle::new(unsafe {
         WinHttpOpen(
@@ -321,28 +328,29 @@ fn fetch_word_winhttp(word: &str) -> FetchOutcome {
                 0,
             )
         })
-    });
-    let Some(session) = session else {
-        return FetchOutcome::Offline;
-    };
+    })?;
 
     if unsafe {
         WinHttpSetTimeouts(
             session.0,
-            HTTP_TIMEOUT_MS,
-            HTTP_TIMEOUT_MS,
-            HTTP_TIMEOUT_MS,
-            HTTP_TIMEOUT_MS,
+            HTTP_CONNECT_TIMEOUT_MS,
+            HTTP_CONNECT_TIMEOUT_MS,
+            HTTP_IO_TIMEOUT_MS,
+            HTTP_IO_TIMEOUT_MS,
         )
     }
     .is_err()
     {
-        return FetchOutcome::Offline;
+        return None;
     }
 
+    Some(session)
+}
+
+fn fetch_word_winhttp_with_session(session_raw: *mut core::ffi::c_void, word: &str) -> FetchOutcome {
     let host_w = to_wide_nul(API_HOST);
     let Some(connect) =
-        WinHttpHandle::new(unsafe { WinHttpConnect(session.0, PCWSTR(host_w.as_ptr()), 443, 0) })
+        WinHttpHandle::new(unsafe { WinHttpConnect(session_raw, PCWSTR(host_w.as_ptr()), 443, 0) })
     else {
         return FetchOutcome::Offline;
     };
@@ -415,7 +423,9 @@ fn fetch_word_winhttp(word: &str) -> FetchOutcome {
         if bytes_read == 0 {
             break;
         }
-        body.extend_from_slice(&buf[..bytes_read as usize]);
+        if !append_bounded_chunk(&mut body, &buf[..bytes_read as usize], MAX_RESPONSE_BYTES) {
+            return FetchOutcome::Offline;
+        }
     }
 
     match String::from_utf8(body) {
@@ -428,6 +438,7 @@ fn fetch_word_winhttp(word: &str) -> FetchOutcome {
 pub struct DictionaryClient {
     cache: HashMap<String, Result<DictEntry, LookupError>>,
     order: VecDeque<String>,
+    session: Option<WinHttpHandle>,
 }
 
 impl DictionaryClient {
@@ -435,6 +446,7 @@ impl DictionaryClient {
         Self {
             cache: HashMap::new(),
             order: VecDeque::new(),
+            session: None,
         }
     }
 
@@ -507,7 +519,21 @@ impl DictionaryClient {
 
     /// Looks up a raw selection against `dictionaryapi.dev` with caching and stem fallbacks.
     pub fn lookup(&mut self, raw: &str) -> Result<DictEntry, LookupError> {
-        self.lookup_with(raw, fetch_word_winhttp)
+        if self.session.is_none() {
+            self.session = open_winhttp_session();
+        }
+        let Some(session_raw) = self.session.as_ref().map(|s| s.0) else {
+            return if normalize_word(raw).is_some() {
+                Err(LookupError::Offline)
+            } else {
+                Err(LookupError::Invalid)
+            };
+        };
+        // Temporarily take session out so the closure does not borrow `self`.
+        let session = self.session.take();
+        let res = self.lookup_with(raw, |w| fetch_word_winhttp_with_session(session_raw, w));
+        self.session = session;
+        res
     }
 }
 
@@ -688,5 +714,26 @@ mod tests {
         assert_eq!(percent_encode_component("ice cream"), "ice%20cream");
         assert_eq!(percent_encode_component("don't"), "don't");
         assert_eq!(percent_encode_component("well-known"), "well-known");
+    }
+
+    #[test]
+    fn response_body_cap_rejects_oversized_payloads() {
+        let mut body = Vec::new();
+        assert!(append_bounded_chunk(&mut body, &[1u8; 6], 10));
+        assert!(append_bounded_chunk(&mut body, &[2u8; 4], 10));
+        assert!(!append_bounded_chunk(&mut body, &[3u8; 1], 10));
+        assert_eq!(body.len(), 10);
+    }
+
+    #[test]
+    #[ignore = "requires live network"]
+    fn live_winhttp_lookup_returns_definition_and_not_found() {
+        let mut client = DictionaryClient::new();
+        let hit = client.lookup("ephemeral").expect("live dictionary lookup should succeed");
+        assert_eq!(hit.word, "ephemeral");
+        assert!(!hit.primary.definition.is_empty());
+
+        let miss = client.lookup("zzzznotarealwordxxxx");
+        assert_eq!(miss, Err(LookupError::NotFound));
     }
 }

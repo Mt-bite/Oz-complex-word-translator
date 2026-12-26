@@ -11,8 +11,7 @@ use windows::Win32::Foundation::{
     CloseHandle, GlobalFree, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_APARTMENTTHREADED, SAFEARRAY,
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, SAFEARRAY,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
@@ -42,6 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::dictionary::normalize_word;
+use crate::ComGuard;
 
 const HOOK_QUEUE_CAP: usize = 64;
 const SETTLE_MS: u64 = 75;
@@ -52,6 +52,8 @@ const CLIPBOARD_POLL_STEPS: usize = 12;
 const CLIPBOARD_POLL_STEP_MS: u64 = 10;
 const CLIPBOARD_RETRY_ATTEMPTS: usize = 3;
 const CLIPBOARD_RETRY_MS: u64 = 8;
+const CLIPBOARD_RESTORE_RETRY_ATTEMPTS: usize = 15;
+const CLIPBOARD_RESTORE_RETRY_MS: u64 = 10;
 
 const DRAG_MIN_PX_SQ: i64 = 6 * 6;
 const DBL_CLICK_MAX_PX_SQ: i64 = 8 * 8;
@@ -437,18 +439,6 @@ fn run_hook_thread(
             *cell.borrow_mut() = None;
         });
         HOOK_EPOCH.with(|epoch| epoch.set(None));
-    }
-}
-
-struct ComGuard(bool);
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        if self.0 {
-            unsafe {
-                CoUninitialize();
-            }
-        }
     }
 }
 
@@ -991,7 +981,7 @@ fn extract_selection_bounds(psa: *mut SAFEARRAY) -> Option<(i32, i32, i32)> {
         return None;
     }
     unsafe {
-        if (*psa).cDims < 1 || (*psa).cbElements as usize != std::mem::size_of::<f64>() {
+        if (*psa).cDims != 1 || (*psa).cbElements as usize != std::mem::size_of::<f64>() {
             return None;
         }
         let mut lbound = 0i32;
@@ -1002,10 +992,11 @@ fn extract_selection_bounds(psa: *mut SAFEARRAY) -> Option<(i32, i32, i32)> {
         {
             return None;
         }
-        let len = (ubound - lbound + 1) as usize;
-        if len < 4 {
+        let count = i64::from(ubound) - i64::from(lbound) + 1;
+        if !(4..=4096).contains(&count) {
             return None;
         }
+        let len = count as usize;
         let mut data: *mut c_void = std::ptr::null_mut();
         if SafeArrayAccessData(psa, &mut data).is_err() || data.is_null() {
             return None;
@@ -1044,16 +1035,20 @@ fn can_use_copy_fallback(fg: HWND, fg_pid: u32, ignore_pid: u32) -> bool {
     }
 }
 
-fn open_clipboard_with_retry() -> Option<ClipboardGuard> {
-    for attempt in 0..CLIPBOARD_RETRY_ATTEMPTS {
+fn open_clipboard_with_retry_budget(attempts: usize, delay_ms: u64) -> Option<ClipboardGuard> {
+    for attempt in 0..attempts {
         if unsafe { OpenClipboard(HWND::default()) }.is_ok() {
             return Some(ClipboardGuard);
         }
-        if attempt + 1 < CLIPBOARD_RETRY_ATTEMPTS {
-            thread::sleep(Duration::from_millis(CLIPBOARD_RETRY_MS));
+        if attempt + 1 < attempts {
+            thread::sleep(Duration::from_millis(delay_ms));
         }
     }
     None
+}
+
+fn open_clipboard_with_retry() -> Option<ClipboardGuard> {
+    open_clipboard_with_retry_budget(CLIPBOARD_RETRY_ATTEMPTS, CLIPBOARD_RETRY_MS)
 }
 
 fn read_clipboard_unicode_text() -> Option<(String, Vec<u8>)> {
@@ -1117,7 +1112,8 @@ fn restore_clipboard_safely(
     prev_utf16_bytes: Option<&[u8]>,
     formats: &ClipboardFormats,
 ) -> Option<u32> {
-    let guard = open_clipboard_with_retry()?;
+    let guard =
+        open_clipboard_with_retry_budget(CLIPBOARD_RESTORE_RETRY_ATTEMPTS, CLIPBOARD_RESTORE_RETRY_MS)?;
     unsafe {
         let _ = EmptyClipboard();
     }
@@ -1144,6 +1140,14 @@ fn make_key_input(vk: VIRTUAL_KEY, key_up: bool) -> INPUT {
                 dwExtraInfo: 0,
             },
         },
+    }
+}
+
+fn release_inputs_for_partial_send(sent: u32) -> Vec<INPUT> {
+    match sent {
+        1 | 3 => vec![make_key_input(VK_CONTROL, true)],
+        2 => vec![make_key_input(VK_C, true), make_key_input(VK_CONTROL, true)],
+        _ => Vec::new(),
     }
 }
 
@@ -1210,6 +1214,12 @@ fn try_read_via_clipboard_copy(
 
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     if sent != inputs.len() as u32 {
+        let release = release_inputs_for_partial_send(sent);
+        if !release.is_empty() {
+            unsafe {
+                let _ = SendInput(&release, std::mem::size_of::<INPUT>() as i32);
+            }
+        }
         return None;
     }
 
@@ -1468,5 +1478,85 @@ mod tests {
             start.elapsed() < Duration::from_millis(150),
             "stop_async should not block waiting for slow worker"
         );
+    }
+
+    #[test]
+    fn partial_send_input_releases_held_keys() {
+        let vk_flags = |inputs: Vec<INPUT>| -> Vec<(VIRTUAL_KEY, bool)> {
+            inputs
+                .into_iter()
+                .map(|i| unsafe { (i.Anonymous.ki.wVk, i.Anonymous.ki.dwFlags == KEYEVENTF_KEYUP) })
+                .collect()
+        };
+
+        assert!(release_inputs_for_partial_send(0).is_empty());
+        assert_eq!(vk_flags(release_inputs_for_partial_send(1)), vec![(VK_CONTROL, true)]);
+        assert_eq!(
+            vk_flags(release_inputs_for_partial_send(2)),
+            vec![(VK_C, true), (VK_CONTROL, true)]
+        );
+        assert_eq!(vk_flags(release_inputs_for_partial_send(3)), vec![(VK_CONTROL, true)]);
+        assert!(release_inputs_for_partial_send(4).is_empty());
+    }
+
+    #[repr(C)]
+    struct SafeArrayBound {
+        c_elements: u32,
+        l_lbound: i32,
+    }
+
+    #[link(name = "oleaut32")]
+    extern "system" {
+        fn SafeArrayCreateVector(vt: u16, l_lbound: i32, c_elements: u32) -> *mut SAFEARRAY;
+        fn SafeArrayCreate(
+            vt: u16,
+            c_dims: u32,
+            rgsabound: *const SafeArrayBound,
+        ) -> *mut SAFEARRAY;
+    }
+
+    const VT_R8: u16 = 5;
+
+    #[test]
+    fn extract_selection_bounds_handles_real_1d_and_rejects_2d_safearrays() {
+        unsafe {
+            // 1D 0-based SAFEARRAY
+            let psa = SafeArrayCreateVector(VT_R8, 0, 4);
+            assert!(!psa.is_null());
+            let _guard = SafeArrayGuard(psa);
+            let mut data: *mut c_void = std::ptr::null_mut();
+            assert!(SafeArrayAccessData(psa, &mut data).is_ok());
+            let vals = std::slice::from_raw_parts_mut(data as *mut f64, 4);
+            vals.copy_from_slice(&[100.0, 200.0, 80.0, 20.0]);
+            let _ = SafeArrayUnaccessData(psa);
+            assert_eq!(extract_selection_bounds(psa), Some((140, 200, 220)));
+
+            // 1D negative lbound SAFEARRAY
+            let psa_neg = SafeArrayCreateVector(VT_R8, -2, 4);
+            assert!(!psa_neg.is_null());
+            let _guard_neg = SafeArrayGuard(psa_neg);
+            let mut data_neg: *mut c_void = std::ptr::null_mut();
+            assert!(SafeArrayAccessData(psa_neg, &mut data_neg).is_ok());
+            let vals_neg = std::slice::from_raw_parts_mut(data_neg as *mut f64, 4);
+            vals_neg.copy_from_slice(&[300.0, 50.0, 40.0, 16.0]);
+            let _ = SafeArrayUnaccessData(psa_neg);
+            assert_eq!(extract_selection_bounds(psa_neg), Some((320, 50, 66)));
+
+            // 2D SAFEARRAY must be rejected
+            let bounds = [
+                SafeArrayBound {
+                    c_elements: 2,
+                    l_lbound: 0,
+                },
+                SafeArrayBound {
+                    c_elements: 4,
+                    l_lbound: 0,
+                },
+            ];
+            let psa_2d = SafeArrayCreate(VT_R8, 2, bounds.as_ptr());
+            assert!(!psa_2d.is_null());
+            let _guard_2d = SafeArrayGuard(psa_2d);
+            assert_eq!(extract_selection_bounds(psa_2d), None);
+        }
     }
 }

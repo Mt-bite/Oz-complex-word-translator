@@ -10,45 +10,39 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            cmd: npm run dist:win
-          - os: macos-latest
-            cmd: npm run dist:mac
-
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
+          targets: x86_64-pc-windows-msvc
 
-      - run: npm ci
+      - name: Run tests
+        run: cargo test --manifest-path rust/Cargo.toml
 
-      - name: Build distributables
+      - name: Build release binary
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: ${{ matrix.cmd }}
+          OZ_REQUIRE_RESOURCES: "1"
+        run: cargo build --release --manifest-path rust/Cargo.toml
 
-      - name: Upload build artifacts
+      - name: Stage release executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          Copy-Item rust/target/release/oz-complex-word-translator.exe release/Oz-Complex-Word-Translator.exe -Force
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: release-${{ runner.os }}
-          path: |
-            release/*.exe
-            release/*.dmg
-            release/*.zip
+          name: release-windows
+          path: release/Oz-Complex-Word-Translator.exe
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: build-windows
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
@@ -60,8 +54,5 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/**/*.exe
-            artifacts/**/*.dmg
-            artifacts/**/*.zip
+          files: artifacts/**/*.exe
           generate_release_notes: true
