@@ -13,7 +13,7 @@ No runtime or setup required:
 
 ## How to Use
 
-- **Look up words:** Highlight any English word in your browser, Google Docs, or desktop apps — Oz flies over and displays the dictionary definition.
+- **Look up words:** Highlight any English word in your browser, Google Docs, or desktop apps, and Oz flies over and displays the dictionary definition.
 - **Interact:** Pet or grab & drag Oz with a mouse or touchscreen. Right-click (or long-press on touch) to switch mobs.
 - **Settings:** Click the tray icon near the Windows clock to switch mobs, text box style (`Oz Scroll` / `Speech Bubble`), size, `Open at login`, or quit.
 
